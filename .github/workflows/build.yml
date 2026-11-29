@@ -23,7 +23,8 @@ jobs:
       # The name has a "#", which build tools can drop without a word (see CMakeLists.txt): make sure it arrived
       - name: Check the plugin name
         shell: bash
-        run: grep -q '"Name": "#07654"' build/Synth07654_artefacts/Release/VST3/07654.vst3/Contents/Resources/moduleinfo.json
+        run: |
+          grep -q '"Name": "#07654"' build/Synth07654_artefacts/Release/VST3/07654.vst3/Contents/Resources/moduleinfo.json
 
       - name: Upload VST3
         uses: actions/upload-artifact@v4
@@ -44,7 +45,8 @@ jobs:
         run: cmake --build build --config Release
 
       - name: Check the plugin name
-        run: grep -q '"Name": "#07654"' build/Synth07654_artefacts/Release/VST3/07654.vst3/Contents/Resources/moduleinfo.json
+        run: |
+          grep -q '"Name": "#07654"' build/Synth07654_artefacts/Release/VST3/07654.vst3/Contents/Resources/moduleinfo.json
 
       - name: Zip VST3 (keeps the bundle intact)
         run: cd build/Synth07654_artefacts/Release/VST3 && ditto -c -k --keepParent "07654.vst3" 07654-macOS.zip
