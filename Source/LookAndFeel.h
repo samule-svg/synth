@@ -5,7 +5,8 @@
 // a coloured value arc, dark menus, and buttons that can show their label in 8-bit binary.
 namespace VoidColours
 {
-    inline const juce::Colour background1 { 0xff303236 }, background2 { 0xff222326 };
+    inline const juce::Colour background { 0xff47080d };   // deep red, behind the panels
+    inline const juce::Colour knobBody { 0xff000000 };
     inline const juce::Colour panel { 0xff26282c }, panelOutline { 0xff3a3d44 };
     inline const juce::Colour control { 0xff3a3d44 }, text { 0xffe4e6ea }, textDim { 0xffa9adb5 }, textOff { 0xffc9ccd2 };
     inline const juce::Colour dark { 0xff14161d }, darkRed { 0xff8b1a1a };
@@ -125,7 +126,7 @@ public:
         const float bodyR = arcR - 5.0f;
         if (bodyR < 4.0f)
             return;
-        g.setColour (juce::Colour (0xff000000));
+        g.setColour (VoidColours::knobBody);
         g.fillEllipse (centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f);
 
         // sharp needle pointer on the bevel, pointing outwards

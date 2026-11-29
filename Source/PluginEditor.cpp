@@ -411,9 +411,7 @@ void SynthEditor::flattenEq()
 
 void SynthEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (VoidColours::background1, 0.0f, 0.0f,
-                                             VoidColours::background2, 0.0f, (float) getHeight(), false));
-    g.fillAll();
+    g.fillAll (VoidColours::background);
 
     // ---- name, top left
     g.setColour (VoidColours::text);
