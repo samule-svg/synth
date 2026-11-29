@@ -697,9 +697,11 @@ int main (int argc, char* argv[])
         testSilence();
     }
     testState();
-    testEditor (argc > 2 ? juce::File (argv[2]) : juce::File());
+    // paths may be relative to where the program was started
+    auto fileArg = [&] (int i) { return argc > i ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[i]) : juce::File(); };
+    testEditor (fileArg (2));
     if (argc > 1)
-        testHostedVst3 (juce::File (argv[1]));
+        testHostedVst3 (fileArg (1));
 
     std::cout << "\n" << checks << " checks, " << failures << " failed" << std::endl;
     return failures == 0 ? 0 : 1;
