@@ -1,0 +1,706 @@
+// #07654 test program: stress tests for the synth, and a host-style check of the built VST3.
+// Usage: Synth07654Tests ["path/to/07654.vst3"] [snapshot.png]
+// Exit code 0 = every test passed. SYNTH_QUICK=1 skips the long audio tests.
+
+#include <juce_audio_utils/juce_audio_utils.h>
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include "PresetSystem.h"
+#include <chrono>
+#include <set>
+
+namespace
+{
+    int failures = 0, checks = 0;
+
+    void check (bool ok, const juce::String& what)
+    {
+        ++checks;
+        if (! ok)
+        {
+            ++failures;
+            std::cout << "  FAIL: " << what << std::endl;
+        }
+    }
+
+    void section (const juce::String& name) { std::cout << "\n== " << name << std::endl; }
+
+    // Two values of one parameter mean the same setting when they read the same to the user, or are within
+    // one step of each other (a host may write a raw in-between value that the parameter then snaps).
+    bool sameSetting (juce::AudioProcessorParameter& a, juce::AudioProcessorParameter& b)
+    {
+        const float va = a.getValue(), vb = b.getValue();
+        return std::abs (va - vb) < 1.0e-3f || a.getText (va, 64) == b.getText (vb, 64);
+    }
+
+    struct Stats
+    {
+        float peak = 0.0f, maxJump = 0.0f;
+        double sumSq = 0.0;
+        long long count = 0;
+        bool finite = true;
+        std::vector<float> last;
+        double rms() const { return count > 0 ? std::sqrt (sumSq / (double) count) : 0.0; }
+        void add (const juce::AudioBuffer<float>& b, int n)
+        {
+            last.resize ((size_t) b.getNumChannels(), 0.0f);
+            for (int c = 0; c < b.getNumChannels(); ++c)
+                for (int i = 0; i < n; ++i)
+                {
+                    const float v = b.getSample (c, i);
+                    if (! std::isfinite (v)) finite = false;
+                    peak = juce::jmax (peak, std::abs (v));
+                    maxJump = juce::jmax (maxJump, std::abs (v - last[(size_t) c]));
+                    last[(size_t) c] = v;
+                    sumSq += (double) v * v;
+                    ++count;
+                }
+        }
+    };
+
+    // A note to play: key, velocity, start and end in seconds
+    struct Note { int key; float velocity; double on, off; };
+
+    // Runs 'seconds' of audio in blocks of 'block' samples, playing 'notes' (sample-accurately).
+    // perBlock runs before each block and may add MIDI of its own.
+    Stats run (juce::AudioProcessor& p, int channels, double sr, int block, double seconds,
+               const std::vector<Note>& notes, std::function<void (int, juce::MidiBuffer&)> perBlock = {},
+               std::vector<float>* capture = nullptr)
+    {
+        Stats s;
+        juce::AudioBuffer<float> buf (channels, block);
+        juce::MidiBuffer midi;
+        const long long total = (long long) (seconds * sr);
+        int blockIndex = 0;
+        for (long long pos = 0; pos < total; pos += block, ++blockIndex)
+        {
+            const int n = (int) juce::jmin ((long long) block, total - pos);
+            buf.setSize (channels, n, false, false, true);
+            buf.clear();
+            midi.clear();
+            for (const auto& nt : notes)
+            {
+                const long long on = (long long) (nt.on * sr), off = (long long) (nt.off * sr);
+                if (on >= pos && on < pos + n)   midi.addEvent (juce::MidiMessage::noteOn (1, nt.key, nt.velocity), (int) (on - pos));
+                if (off >= pos && off < pos + n) midi.addEvent (juce::MidiMessage::noteOff (1, nt.key), (int) (off - pos));
+            }
+            if (perBlock) perBlock (blockIndex, midi);
+            p.processBlock (buf, midi);
+            s.add (buf, n);
+            if (capture != nullptr)
+                for (int i = 0; i < n; ++i)
+                    capture->push_back (buf.getSample (0, i));
+        }
+        return s;
+    }
+
+    // a chord held for 'hold' seconds
+    std::vector<Note> chord (double hold, std::initializer_list<int> keys = { 48, 55, 60, 64, 67 })
+    {
+        std::vector<Note> v;
+        for (int k : keys) v.push_back ({ k, 0.8f, 0.0, hold });
+        return v;
+    }
+
+    void setParam (juce::AudioProcessorValueTreeState& s, const juce::String& id, float value)
+    {
+        if (auto* p = s.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 (value));
+        else
+            check (false, "missing parameter " + id);
+    }
+
+    void setChoice (juce::AudioProcessorValueTreeState& s, const juce::String& id, const juce::String& name)
+    {
+        auto* c = dynamic_cast<juce::AudioParameterChoice*> (s.getParameter (id));
+        check (c != nullptr && c->choices.contains (name), "choice " + id + " = " + name);
+        if (c != nullptr)
+            c->setValueNotifyingHost (c->convertTo0to1 ((float) c->choices.indexOf (name)));
+    }
+
+    std::unique_ptr<SynthProcessor> makeProcessor (int channels, double sr, int block)
+    {
+        auto p = std::make_unique<SynthProcessor>();
+        juce::AudioProcessor::BusesLayout layout;
+        layout.outputBuses.add (channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo());
+        check (p->setBusesLayout (layout), "bus layout " + juce::String (channels) + " ch accepted");
+        p->setRateAndBufferSizeDetails (sr, block);
+        p->prepareToPlay (sr, block);
+        return p;
+    }
+
+    // a pure sine on osc 1 with the filter wide open, for pitch and click checks
+    void makeSine (juce::AudioProcessorValueTreeState& s)
+    {
+        setChoice (s, "osc1_wave", "Sine");
+        setParam (s, "osc2_on", 0.0f);
+        setParam (s, "flt_cutoff", 20000.0f);
+        setParam (s, "flt_env", 0.0f);
+        setParam (s, "flt_key", 0.0f);
+        setParam (s, "flt_vel", 0.0f);
+        setParam (s, "amp_attack", 0.0005f);
+        setParam (s, "amp_sustain", 1.0f);
+        setParam (s, "amp_vel", 0.0f);
+    }
+
+    // frequency of a captured signal from its rising zero crossings
+    double measureFrequency (const std::vector<float>& x, double sr, size_t from)
+    {
+        int crossings = 0;
+        double first = -1.0, lastC = -1.0;
+        for (size_t i = from + 1; i < x.size(); ++i)
+            if (x[i - 1] < 0.0f && x[i] >= 0.0f)
+            {
+                const double t = (double) (i - 1) + x[i - 1] / (x[i - 1] - x[i]);   // interpolated crossing
+                if (first < 0.0) first = t; else ++crossings;
+                lastC = t;
+            }
+        return crossings > 0 ? sr * crossings / (lastC - first) : 0.0;
+    }
+
+    int countParameters()
+    {
+        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 4 + 1 + 1 + VoidEq::numBands * 3;
+    }
+
+    // ------------------------------------------------------------------
+    void testParameters()
+    {
+        section ("Parameters");
+        SynthProcessor p;
+        const auto& params = p.getParameters();
+        std::set<juce::String> ids;
+        for (auto* prm : params)
+            if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
+                ids.insert (r->getParameterID());
+        std::cout << "  " << params.size() << " parameters" << std::endl;
+        check (params.size() == countParameters(), "parameter count");
+        check ((int) ids.size() == params.size(), "parameter IDs are unique");
+        for (auto* prm : params)
+        {
+            const float d = prm->getDefaultValue();
+            check (d >= 0.0f && d <= 1.0f, "default in range: " + prm->getName (64));
+            const auto text = prm->getText (prm->getValue(), 64);
+            check (text.isNotEmpty(), "has display text: " + prm->getName (64));
+            // typing the shown value back in (what FL does when you type a value) lands on the same setting
+            for (float v : { 0.0f, 0.37f, 1.0f })
+            {
+                const auto shown = prm->getText (v, 64);
+                const float back = prm->getValueForText (shown);
+                check (prm->getText (back, 64) == shown || std::abs (back - v) < 0.01f,
+                       "text round trip: " + prm->getName (64) + " '" + shown + "' -> '" + prm->getText (back, 64) + "'");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    void testPresets()
+    {
+        section ("Presets");
+        auto p = makeProcessor (2, 48000.0, 512);
+        const auto problems = Presets::problems (p->apvts);
+        for (const auto& pr : problems) std::cout << "  " << pr << std::endl;
+        check (problems.isEmpty(), "every preset id, value and choice is valid");
+        check (Presets::numPresets >= 40, "at least 40 presets (" + juce::String (Presets::numPresets) + ")");
+
+        std::set<juce::String> names;
+        int quiet = 0;
+        for (int i = 0; i < Presets::numPresets; ++i)
+        {
+            Presets::apply (p->apvts, i);
+            const auto name = Presets::nameOf (i);
+            names.insert (name);
+            check ((int) p->apvts.state.getProperty ("presetIndex", -1) == i, "preset index stored " + juce::String (i));
+
+            // what a preset does not list is back at its default
+            const auto& pr = Presets::presets[i];
+            for (auto* param : p->getParameters())
+                if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (param))
+                {
+                    bool listed = false;
+                    for (int k = 0; k < pr.numValues; ++k) listed |= r->getParameterID() == pr.values[k].id;
+                    if (! listed)
+                        check (std::abs (r->getValue() - r->getDefaultValue()) < 1.0e-6f, name + ": " + r->getParameterID() + " is at its default");
+                }
+
+            juce::Random rng (i);
+            const auto s = run (*p, 2, 48000.0, 512, 2.5, chord (1.5));
+            check (s.finite, "finite output, preset " + name);
+            check (s.peak <= 1.0001f, "bounded output (peak " + juce::String (s.peak) + "), preset " + name);
+            if (s.rms() < 1.0e-3) { ++quiet; std::cout << "  note: preset " << name << " is very quiet (rms " << s.rms() << ")" << std::endl; }
+            run (*p, 2, 48000.0, 512, 0.2, {}, [] (int, juce::MidiBuffer& m) { m.addEvent (juce::MidiMessage::allSoundOff (1), 0); });
+        }
+        check ((int) names.size() == Presets::numPresets, "preset names are unique");
+        check (quiet == 0, "every preset makes sound");
+    }
+
+    // ------------------------------------------------------------------
+    void testRatesAndBlocks()
+    {
+        section ("Sample rates, block sizes, mono and stereo");
+        for (int channels : { 2, 1 })
+            for (double sr : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
+                for (int block : { 1, 17, 64, 512, 3000, 8192 })
+                {
+                    if (block == 1 && sr > 48000.0) continue;   // slow; covered at the lower rates
+                    auto p = makeProcessor (channels, sr, 512);   // host announces 512, then may send other sizes
+                    const auto s = run (*p, channels, sr, block, 1.0, chord (0.6));
+                    const juce::String tag = juce::String (channels) + "ch " + juce::String (sr) + " Hz block " + juce::String (block);
+                    check (s.finite, "finite output, " + tag);
+                    check (s.peak <= 1.0001f, "bounded output (peak " + juce::String (s.peak) + "), " + tag);
+                    check (s.rms() > 1.0e-3, "audible (rms " + juce::String (s.rms()) + "), " + tag);
+                    p->releaseResources();
+                }
+    }
+
+    // ------------------------------------------------------------------
+    void testPitch()
+    {
+        section ("Tuning: notes, octaves, semitones, pitch bend, sample rates");
+        struct Case { int key; int octave; int semi; float bend; double expected; };
+        const Case cases[] = { { 69, 0, 0, 0.0f, 440.0 }, { 57, 0, 0, 0.0f, 220.0 }, { 69, 1, 0, 0.0f, 880.0 },
+                               { 69, 0, 7, 0.0f, 659.255 }, { 69, 0, 0, 1.0f, 493.883 }, { 69, 0, 0, -1.0f, 391.995 },
+                               { 33, 0, 0, 0.0f, 55.0 }, { 105, 0, 0, 0.0f, 3520.0 } };
+        for (double sr : { 44100.0, 96000.0 })
+            for (const auto& c : cases)
+            {
+                auto p = makeProcessor (1, sr, 512);
+                makeSine (p->apvts);
+                setParam (p->apvts, "osc1_octave", (float) c.octave);
+                setParam (p->apvts, "osc1_semi", (float) c.semi);
+                std::vector<float> cap;
+                run (*p, 1, sr, 512, 0.6, { { c.key, 1.0f, 0.0, 10.0 } }, [&] (int blk, juce::MidiBuffer& m)
+                {
+                    if (blk == 0 && std::abs (c.bend) > 0.0f)
+                        m.addEvent (juce::MidiMessage::pitchWheel (1, juce::jlimit (0, 16383, 8192 + juce::roundToInt (c.bend * 8191.0f))), 0);
+                }, &cap);
+                const double f = measureFrequency (cap, sr, (size_t) (0.1 * sr));
+                check (std::abs (f / c.expected - 1.0) < 0.002,
+                       "note " + juce::String (c.key) + " oct " + juce::String (c.octave) + " semi " + juce::String (c.semi) + " bend " + juce::String (c.bend)
+                       + " at " + juce::String (sr) + " Hz: " + juce::String (f, 2) + " Hz, expected " + juce::String (c.expected, 2));
+            }
+    }
+
+    // ------------------------------------------------------------------
+    void testVoices()
+    {
+        section ("Voices: polyphony, stealing, mono, legato, sustain pedal, all notes off");
+        const double sr = 48000.0;
+
+        {   // 24 keys at once: never more than 16 sound (plus a few fading out), and they all stop afterwards
+            auto p = makeProcessor (2, sr, 512);
+            std::vector<Note> many;
+            for (int k = 0; k < 24; ++k) many.push_back ({ 40 + k, 0.8f, 0.001 * k, 1.0 });
+            run (*p, 2, sr, 512, 0.5, many);
+            check (p->getNumActiveVoices() <= Synth::maxPolyphony, "24 keys: " + juce::String (p->getNumActiveVoices()) + " voices sound (max 16)");
+            run (*p, 2, sr, 512, 4.0, {}, [] (int blk, juce::MidiBuffer& m)
+            {
+                if (blk == 0) for (int k = 0; k < 24; ++k) m.addEvent (juce::MidiMessage::noteOff (1, 40 + k), 0);
+            });
+            check (p->getNumActiveVoices() == 0, "every voice ends after its release");
+        }
+        {   // polyphony 4
+            auto p = makeProcessor (2, sr, 512);
+            setParam (p->apvts, "voice_count", 4.0f);
+            run (*p, 2, sr, 512, 0.5, chord (5.0, { 48, 50, 52, 53, 55, 57, 59, 60 }));
+            check (p->getNumActiveVoices() == 4, "polyphony 4: " + juce::String (p->getNumActiveVoices()) + " voices sound");
+        }
+        {   // the same key over and over never piles up voices
+            auto p = makeProcessor (2, sr, 64);
+            std::vector<Note> repeat;
+            for (int i = 0; i < 100; ++i) repeat.push_back ({ 60, 0.8f, i * 0.01, i * 0.01 + 0.005 });
+            run (*p, 2, sr, 64, 1.0, repeat);
+            check (p->getNumActiveVoices() <= 2, "repeated key uses " + juce::String (p->getNumActiveVoices()) + " voice(s)");
+        }
+        for (const auto* mode : { "Mono", "Legato" })
+        {
+            auto p = makeProcessor (2, sr, 512);
+            setChoice (p->apvts, "voice_mode", mode);
+            setParam (p->apvts, "glide", 0.05f);
+            const auto s = run (*p, 2, sr, 512, 1.5, { { 48, 0.8f, 0.0, 1.0 }, { 52, 0.8f, 0.2, 0.6 }, { 55, 0.8f, 0.4, 0.8 } });
+            check (p->getNumActiveVoices() <= 1, juce::String (mode) + ": one voice (" + juce::String (p->getNumActiveVoices()) + ")");
+            check (s.finite && s.peak <= 1.0001f && s.rms() > 1.0e-3, juce::String (mode) + ": plays");
+            run (*p, 2, sr, 512, 3.0, {});
+            check (p->getNumActiveVoices() == 0, juce::String (mode) + ": ends when every key is up");
+        }
+        {   // sustain pedal holds released notes until it comes up
+            auto p = makeProcessor (2, sr, 512);
+            setParam (p->apvts, "amp_release", 0.1f);
+            run (*p, 2, sr, 512, 1.0, { { 60, 0.8f, 0.1, 0.3 } }, [] (int blk, juce::MidiBuffer& m)
+            {
+                if (blk == 0) m.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);
+            });
+            check (p->getNumActiveVoices() == 1, "sustain pedal holds the note after its key is up");
+            run (*p, 2, sr, 512, 1.0, {}, [] (int blk, juce::MidiBuffer& m)
+            {
+                if (blk == 0) m.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 0);
+            });
+            check (p->getNumActiveVoices() == 0, "pedal up releases it");
+        }
+        {   // all notes off / all sound off
+            auto p = makeProcessor (2, sr, 512);
+            setParam (p->apvts, "amp_release", 0.2f);
+            run (*p, 2, sr, 512, 0.3, chord (10.0));
+            run (*p, 2, sr, 512, 1.0, {}, [] (int blk, juce::MidiBuffer& m) { if (blk == 0) m.addEvent (juce::MidiMessage::allNotesOff (1), 0); });
+            check (p->getNumActiveVoices() == 0, "all notes off");
+            run (*p, 2, sr, 512, 0.3, chord (10.0));
+            run (*p, 2, sr, 512, 0.05, {}, [] (int blk, juce::MidiBuffer& m) { if (blk == 0) m.addEvent (juce::MidiMessage::allSoundOff (1), 0); });
+            check (p->getNumActiveVoices() == 0, "all sound off (within 50 ms)");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    void testClicks()
+    {
+        section ("No clicks: note starts, stops, stealing, retrigger, mode and knob changes");
+        const double sr = 48000.0;
+        // A 110 Hz sine at full level moves at most 2*pi*110/48000 = 0.0144 per sample; with the voice and
+        // master gain a clean output stays far below that. A click (a step) shows up as a much bigger jump.
+        auto measure = [&] (const juce::String& what, std::function<void (SynthProcessor&)> setup, const std::vector<Note>& notes,
+                            std::function<void (int, juce::MidiBuffer&)> perBlock = {})
+        {
+            auto p = makeProcessor (2, sr, 256);
+            makeSine (p->apvts);
+            setParam (p->apvts, "master_volume", 0.0f);
+            setParam (p->apvts, "amp_release", 0.01f);
+            if (setup) setup (*p);
+            const auto s = run (*p, 2, sr, 256, 1.0, notes, perBlock);
+            check (s.maxJump < 0.02f, what + " (largest step " + juce::String (s.maxJump, 4) + ")");
+        };
+        measure ("note on and off", {}, { { 45, 1.0f, 0.1, 0.5 } });
+        measure ("voice stealing at polyphony 1", [] (SynthProcessor& p) { setParam (p.apvts, "voice_count", 1.0f); },
+                 { { 45, 1.0f, 0.1, 0.9 }, { 47, 1.0f, 0.3, 0.9 }, { 43, 1.0f, 0.5, 0.9 } });
+        measure ("same key retriggered", {}, { { 45, 1.0f, 0.1, 0.3 }, { 45, 1.0f, 0.3, 0.6 } });
+        measure ("mono note changes", [] (SynthProcessor& p) { setChoice (p.apvts, "voice_mode", "Mono"); },
+                 { { 45, 1.0f, 0.1, 0.8 }, { 47, 1.0f, 0.3, 0.8 } });
+        {
+            auto p = makeProcessor (2, sr, 256);
+            makeSine (p->apvts);
+            setParam (p->apvts, "master_volume", 0.0f);
+            const auto s = run (*p, 2, sr, 256, 1.0, { { 45, 1.0f, 0.05, 0.95 } }, [&] (int blk, juce::MidiBuffer&)
+            {
+                if (blk == 40) setChoice (p->apvts, "voice_mode", "Mono");          // mode switch fades out
+                if (blk == 60) setParam (p->apvts, "master_volume", -30.0f);        // big volume jump glides
+                if (blk == 80) setParam (p->apvts, "osc1_level", 0.1f);
+            });
+            check (s.maxJump < 0.02f, "mode switch and knob jumps while playing (largest step " + juce::String (s.maxJump, 4) + ")");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    void testWorstCase()
+    {
+        section ("Worst case: 16 voices x 8 unison, everything at max, CPU");
+        auto p = makeProcessor (2, 48000.0, 256);
+        auto& s = p->apvts;
+        setParam (s, "uni_voices", 8.0f);
+        setParam (s, "uni_detune", 1.0f);
+        setParam (s, "sub_level", 1.0f);
+        setParam (s, "noise_level", 1.0f);
+        setParam (s, "osc1_level", 1.0f);
+        setParam (s, "osc2_level", 1.0f);
+        setParam (s, "flt_res", 1.0f);
+        setParam (s, "flt_drive", 1.0f);
+        setParam (s, "flt_env", 1.0f);
+        setParam (s, "lfo_pitch", 1.0f);
+        setParam (s, "lfo_cutoff", 1.0f);
+        setParam (s, "lfo_amp", 1.0f);
+        setParam (s, "master_volume", 6.0f);
+        for (int b = 0; b < VoidEq::numBands; ++b) setParam (s, VoidEq::paramId (b, "gain"), 18.0f);
+
+        std::vector<Note> notes;
+        for (int k = 0; k < 16; ++k) notes.push_back ({ 30 + k * 5, 1.0f, 0.0, 20.0 });
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto st = run (*p, 2, 48000.0, 256, 10.0, notes);
+        const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+        check (st.finite && st.peak <= 1.0001f, "10 s of 16 notes with everything at max");
+        std::cout << "  10 s of audio, 16 voices x 8 unison x 2 oscillators: " << secs << " s to compute ("
+                  << 10.0 / secs << "x real time)" << std::endl;
+        check (secs < 10.0, "faster than real time in the worst case");
+
+        for (const auto* type : { "LP 24", "LP 12", "HP 12", "BP 12" })
+            for (const auto* wave : { "Sine", "Triangle", "Saw", "Square" })
+            {
+                setChoice (s, "flt_type", type);
+                setChoice (s, "osc1_wave", wave);
+                setChoice (s, "osc2_wave", wave);
+                const auto r = run (*p, 2, 48000.0, 256, 0.3, notes);
+                check (r.finite && r.peak <= 1.0001f, juce::String ("filter ") + type + ", wave " + wave);
+            }
+    }
+
+    // ------------------------------------------------------------------
+    void testAutomationFuzz()
+    {
+        section ("Fuzz: every parameter and random MIDI while audio runs");
+        juce::Random rng (4);
+        for (int channels : { 2, 1 })
+        {
+            auto p = makeProcessor (channels, 44100.0, 1024);
+            const auto& params = p->getParameters();
+            juce::AudioBuffer<float> buf (channels, 4096);
+            juce::MidiBuffer midi;
+            Stats st;
+            for (int blk = 0; blk < 3000; ++blk)
+            {
+                const int changes = rng.nextInt (6);
+                for (int k = 0; k < changes; ++k)
+                    params[rng.nextInt (params.size())]->setValueNotifyingHost (rng.nextFloat());
+                if (blk % 400 == 0)
+                    Presets::apply (p->apvts, rng.nextInt (Presets::numPresets));
+                const int n = 1 + rng.nextInt (4096);
+                buf.setSize (channels, n, false, false, true);
+                midi.clear();
+                for (int e = rng.nextInt (8); --e >= 0;)
+                {
+                    const int at = rng.nextInt (n);
+                    switch (rng.nextInt (7))
+                    {
+                        case 0: case 1: case 2: midi.addEvent (juce::MidiMessage::noteOn (1 + rng.nextInt (16), rng.nextInt (128), (juce::uint8) rng.nextInt (128)), at); break;
+                        case 3: case 4:         midi.addEvent (juce::MidiMessage::noteOff (1, rng.nextInt (128)), at); break;
+                        case 5:                 midi.addEvent (juce::MidiMessage::pitchWheel (1, rng.nextInt (16384)), at); break;
+                        default:                midi.addEvent (juce::MidiMessage::controllerEvent (1, rng.nextBool() ? 1 : 64, rng.nextInt (128)), at); break;
+                    }
+                }
+                p->processBlock (buf, midi);
+                st.add (buf, n);
+            }
+            check (st.finite, "finite under random automation and MIDI, " + juce::String (channels) + " ch");
+            check (st.peak <= 1.0001f, "bounded under random automation and MIDI (peak " + juce::String (st.peak) + "), " + juce::String (channels) + " ch");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    void testSilence()
+    {
+        section ("Silence: no notes, no sound; sound stops after release");
+        auto p = makeProcessor (2, 48000.0, 512);
+        auto st = run (*p, 2, 48000.0, 512, 2.0, {});
+        check (st.peak <= 0.0f, "no notes gives pure silence (peak " + juce::String (st.peak) + ")");
+        run (*p, 2, 48000.0, 512, 1.0, chord (0.5));
+        run (*p, 2, 48000.0, 512, 2.0, {});
+        st = run (*p, 2, 48000.0, 512, 1.0, {});
+        check (st.peak <= 0.0f, "pure silence once the release is over (peak " + juce::String (st.peak) + ")");
+    }
+
+    // ------------------------------------------------------------------
+    void testState()
+    {
+        section ("Save and recall (what FL does with projects and presets)");
+        juce::Random rng (6);
+        SynthProcessor a;
+        for (auto* prm : a.getParameters())
+            prm->setValueNotifyingHost (rng.nextFloat());
+        Presets::apply (a.apvts, 12);
+        a.getParameters()[3]->setValueNotifyingHost (0.123f);
+
+        juce::MemoryBlock mb;
+        a.getStateInformation (mb);
+        check (mb.getSize() > 0, "state is saved");
+
+        SynthProcessor b;
+        b.setStateInformation (mb.getData(), (int) mb.getSize());
+        int diffs = 0;
+        for (int i = 0; i < a.getParameters().size(); ++i)
+            if (! sameSetting (*a.getParameters()[i], *b.getParameters()[i]))
+            {
+                ++diffs;
+                auto* pa = a.getParameters()[i];
+                std::cout << "  differs: " << pa->getName (64) << "  saved " << pa->getValue() << "  restored " << b.getParameters()[i]->getValue() << std::endl;
+            }
+        check (diffs == 0, "every parameter restored (" + juce::String (diffs) + " differ)");
+        check ((int) b.apvts.state.getProperty ("presetIndex", -1) == 12, "preset choice restored");
+        check ((int) b.apvts.state.getProperty ("stateVersion", 0) == SynthProcessor::stateVersion, "state version saved");
+
+        // an older session that does not know a parameter yet: it loads, and that parameter is at its default
+        {
+            auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+            check (xml != nullptr, "state is XML");
+            if (xml != nullptr)
+            {
+                auto tree = juce::ValueTree::fromXml (*xml);
+                for (int i = tree.getNumChildren(); --i >= 0;)
+                    if (tree.getChild (i).getProperty ("id").toString() == "flt_drive")
+                        tree.removeChild (i, nullptr);
+                tree.removeProperty ("stateVersion", nullptr);
+                juce::MemoryBlock old;
+                juce::AudioProcessor::copyXmlToBinary (*tree.createXml(), old);
+                SynthProcessor c;
+                c.getParameters()[0]->setValueNotifyingHost (0.0f);
+                setParam (c.apvts, "flt_drive", 0.9f);
+                c.setStateInformation (old.getData(), (int) old.getSize());
+                auto* drive = c.apvts.getParameter ("flt_drive");
+                check (std::abs (drive->getValue() - drive->getDefaultValue()) < 1.0e-6f, "a parameter missing from an old session loads at its default");
+            }
+        }
+
+        // garbage must not crash
+        const char junk[] = "not a valid state";
+        b.setStateInformation (junk, (int) sizeof (junk));
+        b.setStateInformation (nullptr, 0);
+        check (true, "invalid state ignored");
+    }
+
+    // ------------------------------------------------------------------
+    void testEditor (const juce::File& snapshot)
+    {
+        section ("Editor");
+        auto p = makeProcessor (2, 48000.0, 512);
+        for (int round = 0; round < 3; ++round)
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+            check (ed != nullptr, "editor created");
+            check (ed->getWidth() == SynthEditor::editorWidth && ed->getHeight() == SynthEditor::editorHeight, "editor size");
+            // nothing may hang outside the window or overlap a neighbour's knob
+            juce::Array<juce::Rectangle<int>> sliders;
+            for (auto* c : ed->getChildren())
+            {
+                check (ed->getLocalBounds().contains (c->getBounds()), "child inside the window: " + c->getName() + " " + c->getBounds().toString());
+                if (dynamic_cast<juce::Slider*> (c) != nullptr && c->isVisible())
+                    sliders.add (c->getBounds());
+            }
+            int overlaps = 0;
+            for (int i = 0; i < sliders.size(); ++i)
+                for (int j = i + 1; j < sliders.size(); ++j)
+                    overlaps += sliders[i].intersects (sliders[j]) ? 1 : 0;
+            check (overlaps == 0, "knobs do not overlap (" + juce::String (overlaps) + ")");
+
+            // presets while the window is open (the editor's attachments must follow)
+            Presets::apply (p->apvts, 10 + round * 7);
+            run (*p, 2, 48000.0, 512, 1.0, chord (0.6));
+            for (int i = 0; i < 5; ++i)
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+            juce::ComboBox* menu = nullptr;
+            for (auto* c : ed->getChildren())
+                if (auto* cb = dynamic_cast<juce::ComboBox*> (c)) menu = cb;
+            check (menu != nullptr && menu->getText() == Presets::nameOf (10 + round * 7),
+                   "preset menu shows the preset loaded while the window is open (" + (menu != nullptr ? menu->getText() : juce::String()) + ")");
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds());
+            check (img.isValid(), "editor paints");
+            if (round == 2 && snapshot != juce::File())
+            {
+                snapshot.deleteFile();
+                juce::FileOutputStream out (snapshot);
+                juce::PNGImageFormat().writeImageToStream (img, out);
+                std::cout << "  snapshot: " << snapshot.getFullPathName() << std::endl;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    void testHostedVst3 (const juce::File& file)
+    {
+        section ("Hosted VST3: " + file.getFullPathName());
+        juce::VST3PluginFormat format;
+        juce::OwnedArray<juce::PluginDescription> types;
+        format.findAllTypesForFile (types, file.getFullPathName());
+        check (types.size() == 1, "VST3 scan finds exactly one plugin");
+        if (types.isEmpty()) return;
+
+        const auto& d = *types[0];
+        std::cout << "  name: " << d.name << "  maker: " << d.manufacturerName << "  category: " << d.category
+                  << "  version: " << d.version << "  instrument: " << (d.isInstrument ? "yes" : "no")
+                  << "  ins/outs: " << d.numInputChannels << "/" << d.numOutputChannels << std::endl;
+        check (d.isInstrument, "registered as an instrument");
+        check (d.name == "#07654", "plugin name is #07654");
+        check (d.manufacturerName == "V/O/I/D", "company name is V/O/I/D");
+        check (d.category.containsIgnoreCase ("Synth"), "category contains Synth");
+        check (d.numInputChannels == 0, "no audio input");
+
+        juce::String error;
+        auto inst = format.createInstanceFromDescription (d, 48000.0, 512, error);
+        check (inst != nullptr, "instance created " + error);
+        if (inst == nullptr) return;
+
+        std::cout << "  " << inst->getParameters().size() << " parameters visible to the host" << std::endl;
+        check (inst->getParameters().size() >= countParameters(), "host sees all parameters");
+        check (inst->acceptsMidi(), "accepts MIDI");
+
+        juce::Random rng (8);
+        for (double sr : { 44100.0, 48000.0, 96000.0 })
+        {
+            inst->setRateAndBufferSizeDetails (sr, 512);
+            inst->prepareToPlay (sr, 512);
+            for (int i = 0; i < countParameters(); ++i)   // the default sound first: it must be heard
+                inst->getParameters()[i]->setValueNotifyingHost (inst->getParameters()[i]->getDefaultValue());
+            auto st = run (*inst, 2, sr, 512, 1.0, chord (0.6));
+            check (st.rms() > 1.0e-3, "hosted synth makes sound at " + juce::String (sr) + " Hz (rms " + juce::String (st.rms()) + ")");
+            st = run (*inst, 2, sr, 512, 2.0, chord (1.0), [&] (int blk, juce::MidiBuffer&)
+            {
+                if (blk % 7 == 0)   // automation through the host (the synth's own parameters; see below)
+                    inst->getParameters()[rng.nextInt (countParameters())]->setValueNotifyingHost (rng.nextFloat());
+            });
+            check (st.finite && st.peak <= 1.0001f, "hosted processing with automation at " + juce::String (sr) + " Hz");
+            st = run (*inst, 2, sr, 100, 0.5, chord (0.3));   // smaller blocks than announced (FL does this around loop points)
+            check (st.finite, "hosted processing with odd block sizes");
+            inst->releaseResources();
+        }
+
+        juce::MemoryBlock mb;
+        inst->getStateInformation (mb);
+        check (mb.getSize() > 0, "hosted state saved");
+        auto inst2 = format.createInstanceFromDescription (d, 48000.0, 512, error);
+        if (inst2 != nullptr)
+        {
+            inst2->setStateInformation (mb.getData(), (int) mb.getSize());
+            // After the synth's own parameters the host also sees JUCE's "MIDI CC" parameters: VST3 hosts send
+            // the mod wheel, pitch bend and sustain pedal through those. They are not settings, so not compared.
+            int diffs = 0;
+            for (int i = 0; i < juce::jmin (countParameters(), inst2->getParameters().size()); ++i)
+                if (! sameSetting (*inst->getParameters()[i], *inst2->getParameters()[i]))
+                    if (++diffs <= 8)
+                        std::cout << "  differs: " << inst->getParameters()[i]->getName (64) << std::endl;
+            check (diffs == 0, "hosted state restored (" + juce::String (diffs) + " differ)");
+        }
+
+        // mono output
+        juce::AudioProcessor::BusesLayout mono;
+        mono.outputBuses.add (juce::AudioChannelSet::mono());
+        if (inst->setBusesLayout (mono))
+        {
+            inst->prepareToPlay (48000.0, 512);
+            auto st = run (*inst, 1, 48000.0, 512, 1.0, chord (0.5));
+            check (st.finite, "hosted mono processing");
+            inst->releaseResources();
+        }
+
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> ed (inst->createEditorIfNeeded());
+            check (ed != nullptr, "hosted editor opens");
+            if (ed != nullptr)
+            {
+                std::cout << "  hosted editor size " << ed->getWidth() << " x " << ed->getHeight() << std::endl;
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+            }
+        }
+        inst.reset();
+        inst2.reset();
+    }
+}
+
+int main (int argc, char* argv[])
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+
+    const bool quick = juce::SystemStats::getEnvironmentVariable ("SYNTH_QUICK", {}).isNotEmpty();
+
+    testParameters();
+    if (! quick)
+    {
+        testPresets();
+        testRatesAndBlocks();
+        testPitch();
+        testVoices();
+        testClicks();
+        testWorstCase();
+        testAutomationFuzz();
+        testSilence();
+    }
+    testState();
+    testEditor (argc > 2 ? juce::File (argv[2]) : juce::File());
+    if (argc > 1)
+        testHostedVst3 (juce::File (argv[1]));
+
+    std::cout << "\n" << checks << " checks, " << failures << " failed" << std::endl;
+    return failures == 0 ? 0 : 1;
+}

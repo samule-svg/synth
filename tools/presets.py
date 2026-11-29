@@ -1,0 +1,246 @@
+# Single source of truth for the #07654 presets. Generates Source/Presets.h:
+#
+#     python tools/presets.py Source/Presets.h
+#
+# A preset only lists what differs from the default sound ("Init"); every parameter it does not
+# mention goes back to its default when the preset loads. So a preset always sounds the same,
+# and adding a new parameter to the plugin never breaks an old preset.
+#
+# Values are in the units the knobs show: Hz, seconds, cents, dB, and 0..1 for percentages.
+# Choices are written by name ("Saw", "LP 24", "Mono"), never by position.
+# The test program (tests/) checks every id, range and choice name against the real plugin.
+import sys
+
+# parameter ids (see createLayout in Source/PluginProcessor.cpp); choice parameters list their names
+CHOICES = {
+    'osc1_wave': ['Sine', 'Triangle', 'Saw', 'Square'],
+    'osc2_wave': ['Sine', 'Triangle', 'Saw', 'Square'],
+    'flt_type': ['LP 24', 'LP 12', 'HP 12', 'BP 12'],
+    'lfo_wave': ['Sine', 'Triangle', 'Saw', 'Square', 'S&H'],
+    'voice_mode': ['Poly', 'Mono', 'Legato'],
+}
+IDS = set(CHOICES) | {
+    'osc1_on', 'osc1_octave', 'osc1_semi', 'osc1_fine', 'osc1_pw', 'osc1_level',
+    'osc2_on', 'osc2_octave', 'osc2_semi', 'osc2_fine', 'osc2_pw', 'osc2_level',
+    'uni_voices', 'uni_detune', 'uni_spread', 'sub_level', 'noise_level',
+    'flt_cutoff', 'flt_res', 'flt_drive', 'flt_env', 'flt_key', 'flt_vel',
+    'fenv_attack', 'fenv_decay', 'fenv_sustain', 'fenv_release',
+    'amp_attack', 'amp_decay', 'amp_sustain', 'amp_release', 'amp_vel',
+    'lfo_rate', 'lfo_pitch', 'lfo_cutoff', 'lfo_amp', 'lfo_wheel',
+    'voice_count', 'glide', 'bend_range', 'master_volume', 'eq_on',
+} | {f'eq{b}_{k}' for b in range(1, 6) for k in ('freq', 'gain', 'q')}
+
+# short names for the dicts below
+SAW, SQR, TRI, SIN = 'Saw', 'Square', 'Triangle', 'Sine'
+
+PRESETS = [
+ ("INIT", [
+  ("Init", {}),
+ ]),
+
+ ("BASS", [
+  ("Sub Floor",     dict(osc1_wave=SIN, osc1_octave=-1, osc1_level=.9, osc2_on=0, sub_level=.5, flt_cutoff=400, flt_res=.05, flt_env=.1,
+                         amp_attack=.002, amp_decay=.5, amp_sustain=1, amp_release=.12, voice_mode='Mono', glide=.03)),
+  ("Acid Line",     dict(osc1_octave=-1, osc2_on=0, flt_cutoff=300, flt_res=.78, flt_drive=.35, flt_env=.55, flt_key=.3, flt_vel=.5,
+                         fenv_attack=.001, fenv_decay=.22, fenv_sustain=0, fenv_release=.1,
+                         amp_attack=.001, amp_decay=.3, amp_sustain=.9, amp_release=.08, amp_vel=.6, voice_mode='Legato', glide=.08)),
+  ("Reese",         dict(osc1_octave=-1, osc2_octave=-1, osc2_fine=18, osc2_level=.8, uni_voices=3, uni_detune=.35, uni_spread=.2,
+                         sub_level=.3, flt_cutoff=700, flt_res=.2, flt_env=.1, lfo_cutoff=.1, lfo_rate=.3, voice_mode='Mono', glide=.02)),
+  ("Pluck Bass",    dict(osc1_wave=SQR, osc1_octave=-1, osc1_pw=.35, osc2_octave=-1, osc2_fine=-5, osc2_level=.4,
+                         flt_cutoff=180, flt_res=.3, flt_env=.6, fenv_decay=.18, fenv_sustain=0, fenv_release=.1,
+                         amp_decay=.5, amp_sustain=0, amp_release=.12)),
+  ("Wobble",        dict(osc1_octave=-1, osc2_wave=SQR, osc2_octave=-1, osc2_level=.6, sub_level=.4,
+                         flt_cutoff=300, flt_res=.55, flt_drive=.3, flt_env=0, lfo_cutoff=.55, lfo_rate=3, voice_mode='Mono')),
+  ("Square Thump",  dict(osc1_wave=SQR, osc1_octave=-1, osc2_wave=TRI, osc2_octave=-2, osc2_fine=0, osc2_level=.5, sub_level=.6,
+                         flt_type='LP 12', flt_cutoff=500, flt_res=.25, flt_env=.4, fenv_decay=.12, fenv_sustain=.1,
+                         amp_decay=.4, amp_sustain=.7, amp_release=.1)),
+  ("Fat Low",       dict(osc1_octave=-1, osc2_octave=-1, osc2_fine=6, osc2_level=.8, sub_level=.3,
+                         flt_cutoff=450, flt_res=.35, flt_drive=.25, flt_env=.3, fenv_decay=.3, fenv_sustain=.2,
+                         voice_mode='Mono', glide=.05)),
+  ("Dirt Bass",     dict(osc1_octave=-1, osc2_on=0, uni_voices=2, uni_detune=.2, uni_spread=.3, flt_drive=.8,
+                         flt_cutoff=1200, flt_res=.2, flt_env=.2, voice_mode='Mono', eq1_gain=3)),
+ ]),
+
+ ("LEAD", [
+  ("Supersaw Lead", dict(uni_voices=7, uni_detune=.45, uni_spread=.8, osc2_octave=1, osc2_level=.3, osc2_fine=0,
+                         flt_cutoff=6000, flt_res=.1, flt_env=.1, amp_attack=.005, amp_decay=.3, amp_sustain=.9, amp_release=.3,
+                         voice_count=8, lfo_wheel=.4)),
+  ("Square Lead",   dict(osc1_wave=SQR, osc1_pw=.45, osc2_wave=SQR, osc2_fine=8, osc2_level=.5, flt_type='LP 12', flt_cutoff=3500,
+                         flt_res=.2, voice_mode='Legato', glide=.06, lfo_rate=5.5, lfo_wheel=.6)),
+  ("Scream",        dict(osc2_semi=7, osc2_fine=0, osc2_level=.6, flt_drive=.6, flt_cutoff=2500, flt_res=.55, flt_env=.35,
+                         voice_mode='Mono', glide=.04)),
+  ("Sine Whistle",  dict(osc1_wave=SIN, osc1_octave=1, osc1_level=.9, osc2_wave=TRI, osc2_octave=1, osc2_fine=4, osc2_level=.3,
+                         flt_type='LP 12', flt_cutoff=9000, flt_env=0, voice_mode='Legato', glide=.12,
+                         lfo_pitch=.08, lfo_rate=5.5, amp_attack=.02, amp_release=.25)),
+  ("Brass Lead",    dict(osc2_fine=5, osc2_level=.7, flt_cutoff=900, flt_res=.15, flt_env=.45, flt_vel=.6,
+                         fenv_attack=.06, fenv_decay=.5, fenv_sustain=.4, fenv_release=.3,
+                         amp_attack=.03, amp_decay=.4, amp_sustain=.85, amp_release=.2)),
+  ("Chip Lead",     dict(osc1_wave=SQR, osc1_pw=.25, osc2_on=0, flt_type='LP 12', flt_cutoff=20000, flt_res=0, flt_env=0, flt_key=0,
+                         amp_attack=.001, amp_decay=.1, amp_sustain=.8, amp_release=.05, voice_mode='Mono', lfo_wheel=.5)),
+  ("Twin Lead",     dict(osc1_fine=-12, osc2_fine=12, osc2_level=.8, uni_voices=2, uni_detune=.2, uni_spread=.5,
+                         flt_cutoff=4000, flt_res=.3, flt_env=.2, voice_mode='Legato', glide=.03)),
+  ("Mono Saw Lead", dict(osc2_on=0, sub_level=.3, flt_cutoff=2000, flt_res=.4, flt_env=.3, flt_drive=.2,
+                         voice_mode='Mono', glide=.07)),
+ ]),
+
+ ("PAD", [
+  ("Warm Pad",      dict(osc2_fine=9, uni_voices=3, uni_detune=.3, uni_spread=.7, flt_cutoff=1200, flt_res=.15, flt_env=.15,
+                         fenv_attack=.8, fenv_decay=2, fenv_sustain=.6, fenv_release=2,
+                         amp_attack=.8, amp_decay=1.5, amp_sustain=.85, amp_release=2.2, lfo_cutoff=.08, lfo_rate=.25)),
+  ("Glass Pad",     dict(osc1_wave=TRI, osc2_wave=SIN, osc2_octave=1, osc2_fine=0, osc2_level=.4, uni_voices=4, uni_detune=.25,
+                         flt_type='LP 12', flt_cutoff=5000, flt_res=.25, flt_env=0,
+                         amp_attack=1.2, amp_decay=2, amp_sustain=.8, amp_release=3, lfo_amp=.1, lfo_rate=4, eq5_gain=3)),
+  ("Dark Choir",    dict(osc1_wave=SQR, osc1_pw=.3, uni_voices=5, uni_detune=.35, uni_spread=.9, noise_level=.05,
+                         flt_cutoff=700, flt_res=.3, flt_env=.1, amp_attack=1.5, amp_sustain=.9, amp_release=3,
+                         lfo_cutoff=.1, lfo_rate=.15)),
+  ("String Ensemble", dict(osc2_fine=-8, uni_voices=6, uni_detune=.4, uni_spread=1, flt_type='LP 12', flt_cutoff=3500,
+                         flt_res=.05, flt_env=0, amp_attack=.35, amp_decay=1, amp_sustain=.9, amp_release=.8, lfo_wheel=.4)),
+  ("Evolving",      dict(osc2_wave=SQR, osc2_octave=1, osc2_pw=.2, osc2_level=.4, uni_voices=3, flt_cutoff=500, flt_res=.5,
+                         flt_env=.25, fenv_attack=4, fenv_decay=6, fenv_sustain=.5, fenv_release=4,
+                         amp_attack=2, amp_release=4, lfo_wave='Triangle', lfo_cutoff=.2, lfo_rate=.08)),
+  ("Air Pad",       dict(osc1_wave=SIN, osc1_level=.4, osc2_on=0, noise_level=.4, flt_type='BP 12', flt_cutoff=2500, flt_res=.6,
+                         flt_env=0, lfo_cutoff=.3, lfo_rate=.1, amp_attack=2, amp_sustain=1, amp_release=4)),
+  ("Brass Pad",     dict(osc2_fine=6, osc2_level=.8, flt_cutoff=600, flt_env=.4, fenv_attack=.4, fenv_decay=1.5, fenv_sustain=.5,
+                         amp_attack=.3, amp_release=1.2, uni_voices=2, uni_detune=.15)),
+  ("Frozen Lake",   dict(osc1_wave=TRI, osc1_octave=1, osc2_wave=SIN, osc2_octave=2, osc2_fine=0, osc2_level=.3,
+                         uni_voices=4, uni_detune=.15, uni_spread=1, flt_type='HP 12', flt_cutoff=200, flt_res=0, flt_env=0, flt_key=0,
+                         amp_attack=3, amp_sustain=1, amp_release=5, lfo_amp=.15, lfo_rate=6)),
+ ]),
+
+ ("KEYS", [
+  ("Electric Keys", dict(osc1_wave=SIN, osc2_wave=TRI, osc2_octave=1, osc2_fine=0, osc2_level=.25, flt_type='LP 12', flt_cutoff=3000,
+                         flt_env=.2, fenv_decay=.8, fenv_sustain=0, amp_attack=.002, amp_decay=2.5, amp_sustain=0, amp_release=.4,
+                         amp_vel=.8, lfo_amp=.12, lfo_rate=4.5)),
+  ("Organ",         dict(osc1_wave=SIN, osc2_wave=SIN, osc2_octave=1, osc2_fine=0, osc2_level=.5, sub_level=.4,
+                         flt_type='LP 12', flt_cutoff=8000, flt_env=0, flt_key=0, amp_attack=.004, amp_decay=.1, amp_sustain=1,
+                         amp_release=.05, amp_vel=0)),
+  ("Clav",          dict(osc1_wave=SQR, osc1_pw=.2, osc2_fine=3, osc2_level=.3, flt_type='LP 12', flt_cutoff=1500, flt_res=.35,
+                         flt_env=.5, fenv_decay=.25, fenv_sustain=.05, amp_decay=.6, amp_sustain=0, amp_release=.08, amp_vel=.7)),
+  ("Soft Keys",     dict(osc1_wave=TRI, osc2_fine=5, osc2_level=.2, flt_cutoff=1800, flt_env=.3, fenv_decay=1.2, fenv_sustain=.1,
+                         amp_decay=3, amp_sustain=.2, amp_release=.6)),
+  ("Bell Keys",     dict(osc1_wave=SIN, osc2_wave=SIN, osc2_octave=2, osc2_semi=7, osc2_fine=0, osc2_level=.3,
+                         flt_type='LP 12', flt_cutoff=12000, flt_env=0, amp_decay=3, amp_sustain=0, amp_release=1.5, eq4_gain=2)),
+  ("Funky Keys",    dict(osc1_wave=SQR, osc1_pw=.4, osc2_on=0, flt_type='LP 12', flt_cutoff=900, flt_res=.5, flt_env=.55,
+                         fenv_decay=.15, fenv_sustain=.1, amp_decay=.5, amp_sustain=.5, amp_release=.15)),
+  ("Toy Piano",     dict(osc1_wave=TRI, osc1_octave=1, osc2_wave=SQR, osc2_octave=2, osc2_fine=0, osc2_level=.2,
+                         flt_type='LP 12', flt_cutoff=6000, flt_env=0, amp_decay=.7, amp_sustain=0, amp_release=.3)),
+  ("Vintage Poly",  dict(osc2_wave=SQR, osc2_fine=4, osc2_level=.6, flt_cutoff=1500, flt_res=.2, flt_env=.25,
+                         fenv_decay=.6, fenv_sustain=.3, amp_attack=.01, amp_decay=1, amp_sustain=.7, amp_release=.5,
+                         lfo_pitch=.03, lfo_rate=.5)),
+ ]),
+
+ ("PLUCK", [
+  ("Pluck",         dict(osc2_fine=8, osc2_level=.6, flt_cutoff=400, flt_res=.25, flt_env=.6, fenv_decay=.25, fenv_sustain=0,
+                         fenv_release=.2, amp_decay=.5, amp_sustain=0, amp_release=.3)),
+  ("Harp",          dict(osc1_wave=TRI, osc2_wave=SIN, osc2_octave=1, osc2_fine=0, osc2_level=.3, flt_type='LP 12', flt_cutoff=2000,
+                         flt_env=.4, fenv_decay=.4, fenv_sustain=0, amp_decay=1.8, amp_sustain=0, amp_release=1.2)),
+  ("Marimba",       dict(osc1_wave=SIN, osc2_wave=TRI, osc2_octave=2, osc2_fine=0, osc2_level=.15, flt_type='LP 12',
+                         flt_cutoff=4000, flt_env=0, amp_decay=.45, amp_sustain=0, amp_release=.3)),
+  ("Stab",          dict(uni_voices=5, uni_detune=.4, uni_spread=.8, flt_cutoff=1200, flt_res=.2, flt_env=.4,
+                         fenv_decay=.18, fenv_sustain=0, amp_decay=.25, amp_sustain=0, amp_release=.15)),
+  ("Kalimba",       dict(osc1_wave=SIN, osc2_wave=SQR, osc2_octave=2, osc2_pw=.1, osc2_fine=0, osc2_level=.08,
+                         flt_type='LP 12', flt_cutoff=3000, flt_env=.3, fenv_decay=.05, fenv_sustain=0,
+                         amp_decay=.9, amp_sustain=0, amp_release=.5)),
+  ("Arp Blip",      dict(osc1_wave=SQR, osc1_pw=.3, osc2_on=0, flt_type='LP 12', flt_cutoff=800, flt_res=.6, flt_env=.5,
+                         fenv_decay=.09, fenv_sustain=0, amp_decay=.15, amp_sustain=0, amp_release=.08)),
+  ("Nylon",         dict(osc2_wave=TRI, osc2_fine=0, osc2_level=.6, flt_cutoff=600, flt_res=.1, flt_env=.5, flt_key=.7,
+                         fenv_decay=.3, fenv_sustain=0, amp_decay=1.5, amp_sustain=0, amp_release=.4)),
+  ("Water Drop",    dict(osc1_wave=TRI, osc1_octave=1, osc2_on=0, flt_type='LP 12', flt_cutoff=3000, flt_res=.8, flt_env=.6,
+                         fenv_decay=.07, fenv_sustain=0, amp_decay=.3, amp_sustain=0, amp_release=.2)),
+ ]),
+
+ ("FX", [
+  ("Siren",         dict(osc2_on=0, lfo_wave='Triangle', lfo_pitch=.5, lfo_rate=.5, flt_cutoff=5000, flt_env=0, voice_mode='Mono')),
+  ("Wind",          dict(osc1_on=0, osc2_on=0, noise_level=.9, flt_type='BP 12', flt_cutoff=800, flt_res=.5, flt_env=0, flt_key=0,
+                         lfo_cutoff=.35, lfo_rate=.12, amp_attack=1.5, amp_sustain=1, amp_release=2)),
+  ("Laser",         dict(osc2_wave=SQR, osc2_fine=0, flt_cutoff=200, flt_res=.85, flt_env=.9,
+                         fenv_attack=.001, fenv_decay=.3, fenv_sustain=0, fenv_release=.2, amp_release=.2)),
+  ("S&H Bleeps",    dict(osc1_wave=SQR, osc2_on=0, flt_type='LP 12', flt_cutoff=1500, flt_res=.7, flt_env=0,
+                         lfo_wave='S&H', lfo_cutoff=.5, lfo_rate=8)),
+  ("Riser",         dict(uni_voices=6, uni_detune=.6, uni_spread=1, noise_level=.2, flt_cutoff=200, flt_env=.9,
+                         fenv_attack=6, fenv_decay=1, fenv_sustain=1, fenv_release=1, amp_attack=4, amp_sustain=1, amp_release=1)),
+  ("Robot",         dict(osc1_wave=SQR, osc1_pw=.1, osc2_on=0, flt_type='LP 12', flt_cutoff=2000, flt_res=.4, flt_env=0,
+                         lfo_wave='Square', lfo_amp=.9, lfo_rate=12)),
+  ("Drone",         dict(osc1_octave=-2, osc2_octave=-1, osc2_fine=3, osc2_level=.7, uni_voices=3, flt_cutoff=300, flt_res=.6,
+                         flt_env=0, lfo_cutoff=.3, lfo_rate=.05, amp_attack=2, amp_sustain=1, amp_release=5, voice_mode='Mono')),
+  ("Noise Hit",     dict(osc1_on=0, osc2_on=0, noise_level=1, flt_type='HP 12', flt_cutoff=1200, flt_res=.2, flt_env=0, flt_key=0,
+                         amp_decay=.3, amp_sustain=0, amp_release=.2)),
+ ]),
+]
+
+
+def check():
+    errs, names = [], set()
+    for cat, lst in PRESETS:
+        for name, values in lst:
+            if name in names:
+                errs.append(f"duplicate preset name: {name}")
+            names.add(name)
+            for k, v in values.items():
+                if k not in IDS:
+                    errs.append(f"{cat} / {name}: unknown parameter '{k}'")
+                elif k in CHOICES and v not in CHOICES[k]:
+                    errs.append(f"{cat} / {name}: '{v}' is not a choice of {k} ({', '.join(CHOICES[k])})")
+                elif k not in CHOICES and not isinstance(v, (int, float)):
+                    errs.append(f"{cat} / {name}: {k} must be a number")
+    return errs
+
+
+def cstr(s):
+    return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def gen_cpp():
+    total = sum(len(lst) for _, lst in PRESETS)
+    L = ["#pragma once",
+         "// #07654 presets. GENERATED by tools/presets.py - edit there and run:",
+         "//     python tools/presets.py Source/Presets.h",
+         "// Each preset lists only what differs from the default sound; PresetSystem.h puts every other",
+         "// parameter back to its default when a preset loads.",
+         "",
+         "namespace Presets",
+         "{",
+         "    struct Value  { const char* id; float number; const char* choice; };   // choice != nullptr: a choice, by name",
+         "    struct Preset { const char* name; int category; const Value* values; int numValues; };",
+         "",
+         f"    constexpr int numCategories = {len(PRESETS)};",
+         "    inline const char* const categoryNames[numCategories] = { " + ", ".join(cstr(c) for c, _ in PRESETS) + " };",
+         ""]
+    entries, n = [], 0
+    for ci, (cat, lst) in enumerate(PRESETS):
+        for name, values in lst:
+            vals = dict(values) or {'master_volume': -6.0}   # (C++ has no empty arrays; -6 dB is the default anyway)
+            items = []
+            for k, v in vals.items():
+                if k in CHOICES:
+                    items.append(f"{{ {cstr(k)}, 0.0f, {cstr(v)} }}")
+                else:
+                    items.append(f"{{ {cstr(k)}, {float(v)!r}f, nullptr }}")
+            L.append(f"    inline const Value v{n}[] =   // {cat} / {name}")
+            L.append("    {")
+            for i in range(0, len(items), 3):
+                L.append("        " + ", ".join(items[i:i + 3]) + ("," if i + 3 < len(items) else ""))
+            L.append("    };")
+            entries.append(f"        {{ {cstr(name)}, {ci}, v{n}, {len(items)} }}")
+            n += 1
+    L.append("")
+    L.append(f"    constexpr int numPresets = {total};")
+    L.append("    inline const Preset presets[numPresets] =")
+    L.append("    {")
+    L.append(",\n".join(entries))
+    L.append("    };")
+    L.append("}")
+    return "\n".join(L) + "\n"
+
+
+if __name__ == "__main__":
+    errs = check()
+    if errs:
+        print("\n".join(errs))
+        sys.exit(1)
+    if len(sys.argv) < 2:
+        print("usage: python tools/presets.py Source/Presets.h")
+        sys.exit(2)
+    with open(sys.argv[1], "w", newline="\n") as f:
+        f.write(gen_cpp())
+    print(f"ok: {sum(len(l) for _, l in PRESETS)} presets in {len(PRESETS)} categories")
