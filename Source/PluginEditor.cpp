@@ -419,7 +419,7 @@ void SynthEditor::paint (juce::Graphics& g)
     g.drawText ("#07654", margin + 2, 8, 160, 34, juce::Justification::centredLeft, false);
     g.setColour (VoidColours::textDim);
     g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-    g.drawText ("SYNTHESIZER  BY  V/O/I/D", margin + 4, 40, 240, 14, juce::Justification::centredLeft, false);
+    g.drawText ("BY  V/O/I/D", margin + 4, 40, 240, 14, juce::Justification::centredLeft, false);
 
     // ---- panels
     for (const auto& p : panels)
