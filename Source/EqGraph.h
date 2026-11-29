@@ -7,7 +7,7 @@
 
 // The spectral graph (shared with TAR PIT; in #07654 it shows the synth output):
 //  - the live spectrum of the output (after the EQ), filled in the accent colour
-//  - the EQ curve (all five bands together), drawn from the filters' exact response
+//  - the EQ curve (all the bands together), drawn from the filters' exact response
 //  - one node per band: drag it to set frequency (left/right) and gain (up/down),
 //    scroll over it to change Q, double-click it to put the band back to 0 dB
 class EqGraph : public juce::Component, private juce::Timer
@@ -16,9 +16,9 @@ public:
     // band colours, low to high
     static juce::Colour bandColour (int b)
     {
-        static const juce::Colour c[VoidEq::numBands] = { juce::Colour (0xffe0735a), juce::Colour (0xffe0b25a), juce::Colour (0xff8fd19e),
-                                                         juce::Colour (0xff6aaee6), juce::Colour (0xffb48ee0) };
-        return c[juce::jlimit (0, VoidEq::numBands - 1, b)];
+        // a rainbow from warm (lows) to violet (highs)
+        const float t = (float) juce::jlimit (0, VoidEq::numBands - 1, b) / (float) juce::jmax (1, VoidEq::numBands - 1);
+        return juce::Colour::fromHSV (0.02f + 0.72f * t, 0.48f, 0.9f, 1.0f);
     }
 
     EqGraph (juce::AudioProcessorValueTreeState& state,
@@ -186,7 +186,7 @@ public:
         for (int b = 0; b < VoidEq::numBands; ++b)
         {
             const auto p = nodePosition (b);
-            const float r = b == selected ? 8.0f : 7.0f;
+            const float r = b == selected ? 9.0f : 8.0f;   // room for two digits
             g.setColour (bandColour (b).withAlpha (eqOn ? 1.0f : 0.4f));
             g.fillEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f);
             g.setColour (juce::Colour (0xff14161d));

@@ -5,25 +5,27 @@
 #include <cmath>
 #include <complex>
 
-// V/O/I/D five-band EQ (shared with TAR PIT). In #07654 it sits on the synth output.
-//   band 1: low shelf   bands 2-4: bells   band 5: high shelf
+// V/O/I/D EQ (TAR PIT uses the same filters with five bands). In #07654 it has ten bands on the synth output.
+//   band 1: low shelf   bands 2-9: bells   band 10: high shelf
 // Each band is a trapezoidal state-variable filter (Simper), which stays clean while its
 // frequency, gain and Q glide, so dragging a node on the graph never clicks.
 namespace VoidEq
 {
-    constexpr int numBands = 5;
+    constexpr int numBands = 10;
     enum class Type { lowShelf, bell, highShelf };
 
-    inline constexpr Type  bandType[numBands]    = { Type::lowShelf, Type::bell, Type::bell, Type::bell, Type::highShelf };
-    inline constexpr float defaultFreq[numBands] = { 80.0f, 300.0f, 1200.0f, 4500.0f, 12000.0f };
-    inline constexpr float defaultQ[numBands]    = { 0.71f, 1.0f, 1.0f, 1.0f, 0.71f };
+    inline constexpr Type  bandType[numBands]    = { Type::lowShelf, Type::bell, Type::bell, Type::bell, Type::bell,
+                                                     Type::bell, Type::bell, Type::bell, Type::bell, Type::highShelf };
+    // spread evenly on a log scale, about one octave apart
+    inline constexpr float defaultFreq[numBands] = { 40.0f, 90.0f, 180.0f, 350.0f, 700.0f, 1400.0f, 2800.0f, 5000.0f, 8500.0f, 14000.0f };
+    inline constexpr float defaultQ[numBands]    = { 0.71f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.71f };
     inline const char* const typeName[3]         = { "LOW SHELF", "BELL", "HIGH SHELF" };
 
     constexpr float minFreq = 20.0f, maxFreq = 20000.0f;
     constexpr float maxGainDb = 18.0f;
     constexpr float minQ = 0.3f, maxQ = 6.0f;
 
-    // parameter IDs: eq1_freq, eq1_gain, eq1_q ... eq5_q, and eq_on
+    // parameter IDs: eq1_freq, eq1_gain, eq1_q ... eq10_q, and eq_on
     inline juce::String paramId (int band, const char* key) { return "eq" + juce::String (band + 1) + "_" + key; }
 
     struct Coeffs
@@ -96,7 +98,7 @@ namespace VoidEq
         float freq = 1000.0f, gainDb = 0.0f, q = 1.0f;
     };
 
-    // The five bands with smoothing. Turning the EQ off glides every gain to 0 dB (flat),
+    // The bands with smoothing. Turning the EQ off glides every gain to 0 dB (flat),
     // then stops processing, so switching it never clicks.
     class Equalizer
     {

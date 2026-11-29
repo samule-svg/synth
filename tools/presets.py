@@ -18,6 +18,7 @@ CHOICES = {
     'flt_type': ['LP 24', 'LP 12', 'HP 12', 'BP 12'],
     'lfo_wave': ['Sine', 'Triangle', 'Saw', 'Square', 'S&H'],
     'voice_mode': ['Poly', 'Mono', 'Legato'],
+    'smp_loop': ['Off', 'Forward', 'Ping-Pong'],
 }
 IDS = set(CHOICES) | {
     'osc1_on', 'osc1_octave', 'osc1_semi', 'osc1_fine', 'osc1_pw', 'osc1_level',
@@ -28,7 +29,10 @@ IDS = set(CHOICES) | {
     'amp_attack', 'amp_decay', 'amp_sustain', 'amp_release', 'amp_vel',
     'lfo_rate', 'lfo_pitch', 'lfo_cutoff', 'lfo_amp', 'lfo_wheel',
     'voice_count', 'glide', 'bend_range', 'master_volume', 'eq_on',
-} | {f'eq{b}_{k}' for b in range(1, 6) for k in ('freq', 'gain', 'q')}
+    'smp_on', 'smp_level', 'smp_root', 'smp_tune', 'smp_fine', 'smp_start',
+    'smp_loop_start', 'smp_loop_end', 'smp_xfade', 'smp_keytrack',
+} | {f'eq{b}_{k}' for b in range(1, 11) for k in ('freq', 'gain', 'q')}
+# EQ bands: 1 low shelf (40 Hz), 2-9 bells (90, 180, 350, 700, 1400, 2800, 5000, 8500 Hz), 10 high shelf (14 kHz)
 
 # short names for the dicts below
 SAW, SQR, TRI, SIN = 'Saw', 'Square', 'Triangle', 'Sine'
@@ -58,7 +62,7 @@ PRESETS = [
                          flt_cutoff=450, flt_res=.35, flt_drive=.25, flt_env=.3, fenv_decay=.3, fenv_sustain=.2,
                          voice_mode='Mono', glide=.05)),
   ("Dirt Bass",     dict(osc1_octave=-1, osc2_on=0, uni_voices=2, uni_detune=.2, uni_spread=.3, flt_drive=.8,
-                         flt_cutoff=1200, flt_res=.2, flt_env=.2, voice_mode='Mono', eq1_gain=3)),
+                         flt_cutoff=1200, flt_res=.2, flt_env=.2, voice_mode='Mono', eq1_freq=80, eq1_gain=3)),
  ]),
 
  ("LEAD", [
@@ -89,7 +93,8 @@ PRESETS = [
                          amp_attack=.8, amp_decay=1.5, amp_sustain=.85, amp_release=2.2, lfo_cutoff=.08, lfo_rate=.25)),
   ("Glass Pad",     dict(osc1_wave=TRI, osc2_wave=SIN, osc2_octave=1, osc2_fine=0, osc2_level=.4, uni_voices=4, uni_detune=.25,
                          flt_type='LP 12', flt_cutoff=5000, flt_res=.25, flt_env=0,
-                         amp_attack=1.2, amp_decay=2, amp_sustain=.8, amp_release=3, lfo_amp=.1, lfo_rate=4, eq5_gain=3)),
+                         amp_attack=1.2, amp_decay=2, amp_sustain=.8, amp_release=3, lfo_amp=.1, lfo_rate=4,
+                         eq10_freq=12000, eq10_gain=3)),
   ("Dark Choir",    dict(osc1_wave=SQR, osc1_pw=.3, uni_voices=5, uni_detune=.35, uni_spread=.9, noise_level=.05,
                          flt_cutoff=700, flt_res=.3, flt_env=.1, amp_attack=1.5, amp_sustain=.9, amp_release=3,
                          lfo_cutoff=.1, lfo_rate=.15)),
@@ -119,7 +124,8 @@ PRESETS = [
   ("Soft Keys",     dict(osc1_wave=TRI, osc2_fine=5, osc2_level=.2, flt_cutoff=1800, flt_env=.3, fenv_decay=1.2, fenv_sustain=.1,
                          amp_decay=3, amp_sustain=.2, amp_release=.6)),
   ("Bell Keys",     dict(osc1_wave=SIN, osc2_wave=SIN, osc2_octave=2, osc2_semi=7, osc2_fine=0, osc2_level=.3,
-                         flt_type='LP 12', flt_cutoff=12000, flt_env=0, amp_decay=3, amp_sustain=0, amp_release=1.5, eq4_gain=2)),
+                         flt_type='LP 12', flt_cutoff=12000, flt_env=0, amp_decay=3, amp_sustain=0, amp_release=1.5,
+                         eq8_freq=4500, eq8_gain=2)),
   ("Funky Keys",    dict(osc1_wave=SQR, osc1_pw=.4, osc2_on=0, flt_type='LP 12', flt_cutoff=900, flt_res=.5, flt_env=.55,
                          fenv_decay=.15, fenv_sustain=.1, amp_decay=.5, amp_sustain=.5, amp_release=.15)),
   ("Toy Piano",     dict(osc1_wave=TRI, osc1_octave=1, osc2_wave=SQR, osc2_octave=2, osc2_fine=0, osc2_level=.2,

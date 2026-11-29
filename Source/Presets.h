@@ -79,7 +79,7 @@ namespace Presets
         { "osc1_octave", -1.0f, nullptr }, { "osc2_on", 0.0f, nullptr }, { "uni_voices", 2.0f, nullptr },
         { "uni_detune", 0.2f, nullptr }, { "uni_spread", 0.3f, nullptr }, { "flt_drive", 0.8f, nullptr },
         { "flt_cutoff", 1200.0f, nullptr }, { "flt_res", 0.2f, nullptr }, { "flt_env", 0.2f, nullptr },
-        { "voice_mode", 0.0f, "Mono" }, { "eq1_gain", 3.0f, nullptr }
+        { "voice_mode", 0.0f, "Mono" }, { "eq1_freq", 80.0f, nullptr }, { "eq1_gain", 3.0f, nullptr }
     };
     inline const Value v9[] =   // LEAD / Supersaw Lead
     {
@@ -156,7 +156,8 @@ namespace Presets
         { "uni_detune", 0.25f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 5000.0f, nullptr },
         { "flt_res", 0.25f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_attack", 1.2f, nullptr },
         { "amp_decay", 2.0f, nullptr }, { "amp_sustain", 0.8f, nullptr }, { "amp_release", 3.0f, nullptr },
-        { "lfo_amp", 0.1f, nullptr }, { "lfo_rate", 4.0f, nullptr }, { "eq5_gain", 3.0f, nullptr }
+        { "lfo_amp", 0.1f, nullptr }, { "lfo_rate", 4.0f, nullptr }, { "eq10_freq", 12000.0f, nullptr },
+        { "eq10_gain", 3.0f, nullptr }
     };
     inline const Value v19[] =   // PAD / Dark Choir
     {
@@ -246,7 +247,7 @@ namespace Presets
         { "osc2_semi", 7.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.3f, nullptr },
         { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 12000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
         { "amp_decay", 3.0f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 1.5f, nullptr },
-        { "eq4_gain", 2.0f, nullptr }
+        { "eq8_freq", 4500.0f, nullptr }, { "eq8_gain", 2.0f, nullptr }
     };
     inline const Value v30[] =   // KEYS / Funky Keys
     {
@@ -397,7 +398,7 @@ namespace Presets
         { "Wobble", 1, v5, 12 },
         { "Square Thump", 1, v6, 16 },
         { "Fat Low", 1, v7, 13 },
-        { "Dirt Bass", 1, v8, 11 },
+        { "Dirt Bass", 1, v8, 12 },
         { "Supersaw Lead", 2, v9, 15 },
         { "Square Lead", 2, v10, 12 },
         { "Scream", 2, v11, 9 },
@@ -407,7 +408,7 @@ namespace Presets
         { "Twin Lead", 2, v15, 11 },
         { "Mono Saw Lead", 2, v16, 8 },
         { "Warm Pad", 3, v17, 17 },
-        { "Glass Pad", 3, v18, 18 },
+        { "Glass Pad", 3, v18, 19 },
         { "Dark Choir", 3, v19, 14 },
         { "String Ensemble", 3, v20, 13 },
         { "Evolving", 3, v21, 17 },
@@ -418,7 +419,7 @@ namespace Presets
         { "Organ", 4, v26, 15 },
         { "Clav", 4, v27, 14 },
         { "Soft Keys", 4, v28, 10 },
-        { "Bell Keys", 4, v29, 13 },
+        { "Bell Keys", 4, v29, 14 },
         { "Funky Keys", 4, v30, 12 },
         { "Toy Piano", 4, v31, 12 },
         { "Vintage Poly", 4, v32, 14 },

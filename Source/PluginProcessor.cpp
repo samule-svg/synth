@@ -122,6 +122,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthProcessor::createLayout
         l.add (std::make_unique<P> (id ("lfo_wheel"),  "Mod Wheel Vibrato", R (0.0f, 1.0f, 0.001f), 0.3f, pct()));
     }
 
+    // ---- sampler
+    {
+        l.add (std::make_unique<juce::AudioParameterBool> (id ("smp_on"), "Sampler On", false));
+        l.add (std::make_unique<P> (id ("smp_level"), "Sampler Level", R (0.0f, 1.0f, 0.001f), 0.8f, pct()));
+        l.add (std::make_unique<juce::AudioParameterInt> (id ("smp_root"), "Sampler Root", 0, 127, 60,
+                   juce::AudioParameterIntAttributes()
+                       .withStringFromValueFunction ([] (int v, int) { return noteName (v); })
+                       .withValueFromStringFunction ([] (const juce::String& t)
+                       {
+                           const int n = Sampler::parseNoteName (t.trim());
+                           return n >= 0 ? n : t.getIntValue();
+                       })));
+        l.add (std::make_unique<juce::AudioParameterInt> (id ("smp_tune"), "Sampler Tune", -24, 24, 0,
+                   juce::AudioParameterIntAttributes()
+                       .withStringFromValueFunction ([] (int v, int) { return (v > 0 ? "+" : "") + juce::String (v) + " st"; })
+                       .withValueFromStringFunction ([] (const juce::String& t) { return t.getIntValue(); })));
+        l.add (std::make_unique<P> (id ("smp_fine"), "Sampler Fine", R (-100.0f, 100.0f, 0.1f), 0.0f, unit ("ct", 1)));
+        l.add (std::make_unique<P> (id ("smp_start"), "Sampler Start", R (0.0f, 1.0f, 0.0001f), 0.0f, pct()));
+        l.add (std::make_unique<juce::AudioParameterChoice> (id ("smp_loop"), "Sampler Loop", Choices::loopModes, 0));
+        l.add (std::make_unique<P> (id ("smp_loop_start"), "Sampler Loop Start", R (0.0f, 1.0f, 0.0001f), 0.0f, pct()));
+        l.add (std::make_unique<P> (id ("smp_loop_end"),   "Sampler Loop End",   R (0.0f, 1.0f, 0.0001f), 1.0f, pct()));
+        l.add (std::make_unique<P> (id ("smp_xfade"), "Sampler Loop Crossfade", R (0.0f, 0.5f, 0.001f), 0.05f, pct()));
+        l.add (std::make_unique<juce::AudioParameterBool> (id ("smp_keytrack"), "Sampler Key Track", true));
+    }
+
     // ---- voicing
     l.add (std::make_unique<juce::AudioParameterChoice> (id ("voice_mode"), "Voice Mode", Choices::voiceModes, 0));
     l.add (std::make_unique<juce::AudioParameterInt> (id ("voice_count"), "Polyphony", 1, Synth::maxPolyphony, Synth::maxPolyphony));
@@ -180,6 +205,13 @@ SynthProcessor::SynthProcessor()
     voiceMode = get ("voice_mode");   voiceCount = get ("voice_count"); glide = get ("glide");
     bendRange = get ("bend_range");   masterVol = get ("master_volume");
 
+    smpOn = get ("smp_on");           smpLevel = get ("smp_level");     smpRoot = get ("smp_root");
+    smpTune = get ("smp_tune");       smpFine = get ("smp_fine");       smpStart = get ("smp_start");
+    smpLoop = get ("smp_loop");       smpLoopStart = get ("smp_loop_start"); smpLoopEnd = get ("smp_loop_end");
+    smpXfade = get ("smp_xfade");     smpKeytrack = get ("smp_keytrack");
+
+    startTimerHz (2);
+
     eqOnPtr = get ("eq_on");
     for (int b = 0; b < VoidEq::numBands; ++b)
     {
@@ -187,6 +219,12 @@ SynthProcessor::SynthProcessor()
         eqGainPtr[(size_t) b] = get (VoidEq::paramId (b, "gain"));
         eqQPtr[(size_t) b]    = get (VoidEq::paramId (b, "q"));
     }
+}
+
+SynthProcessor::~SynthProcessor()
+{
+    stopTimer();
+    loader.removeAllJobs (true, 10000);
 }
 
 bool SynthProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -216,7 +254,7 @@ void SynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     lastPitch = -1.0f;
     lastMode = (Synth::VoiceMode) juce::roundToInt (voiceMode->load());
     for (auto* s : { &sOscLevel[0], &sOscLevel[1], &sOscPw[0], &sOscPw[1], &sOscFine[0], &sOscFine[1], &sDetune, &sSpread,
-                     &sSub, &sNoise, &sLogCutoff, &sRes, &sDrive, &sEnvAmt, &sLfoPitch, &sLfoCutoff, &sLfoAmp, &sMaster })
+                     &sSub, &sNoise, &sLogCutoff, &sRes, &sDrive, &sEnvAmt, &sLfoPitch, &sLfoCutoff, &sLfoAmp, &sMaster, &sSmpLevel })
         s->primed = false;
     masterNow = masterPrev = juce::Decibels::decibelsToGain (masterVol->load(), -48.0f);
     lfoPhase = 0.0f;
@@ -260,13 +298,17 @@ void SynthProcessor::noteOn (int note, float velocity)
     const float from = (glideOn && lastPitch >= 0.0f) ? lastPitch : (float) note;
     seedCounter = seedCounter * 1664525u + 1013904223u;
 
+    if (playingSet != nullptr)   // which sample this note plays (the editor shows it)
+        if (const auto* z = playingSet->find (note, juce::jlimit (0, 127, juce::roundToInt (velocity * 127.0f))))
+            lastZone = (int) (z - playingSet->zones.data());
+
     if (lastMode == Synth::VoiceMode::poly)
     {
         // the same key again while it still sounds: restart that voice (no doubled, phasey notes)
         for (auto& v : voices)
             if (v.isPlaying() && v.note == note)
             {
-                v.start (note, velocity, true, from, ++ageCounter, seedCounter);
+                v.start (note, velocity, true, from, ++ageCounter, seedCounter, playingSet);
                 lastPitch = (float) note;
                 return;
             }
@@ -288,7 +330,7 @@ void SynthProcessor::noteOn (int note, float velocity)
         if (playing >= limit && victim != nullptr)
             victim->kill();   // fades out over 4 ms instead of cutting
 
-        voices[(size_t) findFreeSlot()].start (note, velocity, true, from, ++ageCounter, seedCounter);
+        voices[(size_t) findFreeSlot()].start (note, velocity, true, from, ++ageCounter, seedCounter, playingSet);
         lastPitch = (float) note;
         return;
     }
@@ -311,13 +353,13 @@ void SynthProcessor::noteOn (int note, float velocity)
         if (lastMode == Synth::VoiceMode::legato && otherKeyHeld)
             v->glideTo (note, glideOn);                                         // tied: no new attack
         else
-            v->start (note, velocity, true, glideOn ? v->getPitch() : (float) note, ++ageCounter, seedCounter);
+            v->start (note, velocity, true, glideOn ? v->getPitch() : (float) note, ++ageCounter, seedCounter, playingSet);
     }
     else
     {
         monoSlot = findFreeSlot();
         const float start = (lastMode == Synth::VoiceMode::mono) ? from : (float) note;   // legato glides only between tied notes
-        voices[(size_t) monoSlot].start (note, velocity, true, start, ++ageCounter, seedCounter);
+        voices[(size_t) monoSlot].start (note, velocity, true, start, ++ageCounter, seedCounter, playingSet);
     }
     lastPitch = (float) note;
 }
@@ -450,6 +492,18 @@ void SynthProcessor::updateTick (int n)
     t.cutoffModOct = lfo * sLfoCutoff.step (lfoCutoff->load(), k) * 4.0f;
     t.ampMod       = 1.0f - sLfoAmp.step (lfoAmp->load(), k) * 0.5f * (1.0f - lfo);
 
+    auto& sm = t.smp;
+    sm.on        = smpOn->load() > 0.5f;
+    sm.level     = sSmpLevel.step (smpLevel->load(), k);
+    sm.tune      = (float) juce::roundToInt (smpTune->load()) + smpFine->load() * 0.01f;
+    sm.defaultRoot = juce::jlimit (0, 127, juce::roundToInt (smpRoot->load()));
+    sm.keyTrack  = smpKeytrack->load() > 0.5f;
+    sm.start     = smpStart->load();
+    sm.loop      = (Synth::LoopMode) juce::jlimit (0, 2, juce::roundToInt (smpLoop->load()));
+    sm.loopStart = juce::jmin (smpLoopStart->load(), smpLoopEnd->load());   // the ends may be dragged past each other
+    sm.loopEnd   = juce::jmax (smpLoopStart->load(), smpLoopEnd->load());
+    sm.crossfade = smpXfade->load();
+
     const float g = glide->load();
     t.glideK = g <= 0.0005f ? 1.0f : 1.0f - std::exp (-(float) n / (g / 4.6f * (float) sr));
 
@@ -487,6 +541,13 @@ void SynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
     if (numCh == 0 || n == 0 || outL.empty())   // nothing to do (or not prepared yet)
         return;
+
+    // newly loaded samples: take them if the loader is not holding the lock this very moment (never wait)
+    {
+        const juce::SpinLock::ScopedTryLockType lock (setLock);
+        if (lock.isLocked() && playingSet != currentSet)
+            playingSet = currentSet;   // the old set lives on in the graveyard: this never frees memory here
+    }
 
     // switching Poly / Mono / Legato: let everything fade out and start fresh
     const auto mode = (Synth::VoiceMode) juce::jlimit (0, 2, juce::roundToInt (voiceMode->load()));
@@ -570,11 +631,144 @@ void SynthProcessor::getStateInformation (juce::MemoryBlock& dest)
 void SynthProcessor::setStateInformation (const void* data, int size)
 {
     // Parameters missing from an older session come back at their defaults (APVTS does that),
-    // so new parameters can be added at any time. 'stateVersion' is there for any conversion that
-    // a future change needs: read it here and adjust the tree before replaceState.
-    if (auto xml = getXmlFromBinary (data, size))
-        if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    // so new parameters can be added at any time. Changes that alter what a saved value means are
+    // converted here, by the session's 'stateVersion'.
+    auto xml = getXmlFromBinary (data, size);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+        return;
+
+    auto tree = juce::ValueTree::fromXml (*xml);
+    const int version = tree.getProperty ("stateVersion", 1);
+
+    if (version < 2)
+    {
+        // Version 1 had 5 EQ bands: low shelf, three bells, high shelf. Now there are 10: low shelf,
+        // eight bells, high shelf. Bands 1-4 keep their place; the old high shelf (band 5) becomes band 10,
+        // and the new bands 5-9 start flat. So an old session sounds exactly as it did.
+        auto param = [&tree] (const juce::String& pid)
+        {
+            for (auto child : tree)
+                if (child.getProperty ("id").toString() == pid) return child;
+            return juce::ValueTree();
+        };
+        for (const auto* key : { "freq", "gain", "q" })
+        {
+            auto oldShelf = param (VoidEq::paramId (4, key));
+            if (! oldShelf.isValid()) continue;
+            auto newShelf = param (VoidEq::paramId (9, key));
+            if (! newShelf.isValid())
+            {
+                newShelf = juce::ValueTree ("PARAM");
+                newShelf.setProperty ("id", VoidEq::paramId (9, key), nullptr);
+                tree.appendChild (newShelf, nullptr);
+            }
+            newShelf.setProperty ("value", oldShelf.getProperty ("value"), nullptr);
+            tree.removeChild (oldShelf, nullptr);   // band 5 is now a bell: back to its default
+        }
+    }
+    tree.setProperty ("stateVersion", stateVersion, nullptr);
+
+    apvts.replaceState (tree);
+    startLoading (getSamplePaths(), false);   // the session's samples (none: the sampler is emptied)
+}
+
+// =====================================================================
+//  Sampler
+// =====================================================================
+
+juce::StringArray SynthProcessor::getSamplePaths() const
+{
+    juce::StringArray paths;
+    for (auto f : apvts.state.getChildWithName ("SAMPLER"))
+        paths.add (f.getProperty ("path").toString());
+    return paths;
+}
+
+void SynthProcessor::loadSamples (const juce::StringArray& paths, bool waitUntilLoaded)
+{
+    // remembered in the state, so the session reopens with the same samples
+    auto node = apvts.state.getOrCreateChildWithName ("SAMPLER", nullptr);
+    node.removeAllChildren (nullptr);
+    for (const auto& path : paths)
+    {
+        juce::ValueTree f ("FILE");
+        f.setProperty ("path", path, nullptr);
+        node.appendChild (f, nullptr);
+    }
+    startLoading (paths, waitUntilLoaded);
+}
+
+void SynthProcessor::clearSamples()
+{
+    loadSamples ({});
+}
+
+void SynthProcessor::startLoading (const juce::StringArray& paths, bool wait)
+{
+    const int generation = ++loadGeneration;   // a newer request makes older ones stop early
+    lastZone = -1;
+
+    auto install = [this] (Sampler::SampleSet::Ptr set)
+    {
+        Sampler::SampleSet::Ptr old;
+        {
+            const juce::SpinLock::ScopedLockType lock (setLock);
+            old = currentSet;
+            currentSet = set;
+        }
+        if (old != nullptr)
+        {
+            const juce::ScopedLock g (graveyardLock);
+            graveyard.add (old);
+        }
+    };
+
+    if (paths.isEmpty())
+    {
+        install (nullptr);
+        return;
+    }
+
+    const int root = juce::roundToInt (smpRoot->load());
+    ++loading;
+    loader.addJob ([this, paths, root, generation, install]
+    {
+        auto set = Sampler::build (paths, root, [this, generation] { return loadGeneration.load() != generation; });
+        if (set != nullptr && loadGeneration.load() == generation)
+            install (set);
+        else if (set != nullptr)
+        {
+            const juce::ScopedLock g (graveyardLock);   // never freed on this thread while the audio might hold it
+            graveyard.add (set);
+        }
+        --loading;
+    });
+
+    if (wait)
+        waitForSamples (60000);
+}
+
+bool SynthProcessor::waitForSamples (int timeoutMs)
+{
+    const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) timeoutMs;
+    while (isLoadingSamples() && juce::Time::getMillisecondCounter() < end)
+        juce::Thread::sleep (2);
+    return ! isLoadingSamples();
+}
+
+Sampler::SampleSet::Ptr SynthProcessor::getSampleSet() const
+{
+    const juce::SpinLock::ScopedLockType lock (setLock);
+    return currentSet;
+}
+
+void SynthProcessor::timerCallback()
+{
+    // a set nobody else holds (no voice, not the audio thread, not current) can go
+    const juce::ScopedLock g (graveyardLock);
+    for (int i = graveyard.size(); --i >= 0;)
+        if (graveyard.getReference (i)->getReferenceCount() == 1)
+            graveyard.remove (i);
 }
 
 void SynthProcessor::pushAnalyser (const float* l, const float* r, int n)

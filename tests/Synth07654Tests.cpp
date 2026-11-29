@@ -160,7 +160,7 @@ namespace
 
     int countParameters()
     {
-        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 4 + 1 + 1 + VoidEq::numBands * 3;
+        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 4 + 1 + 1 + VoidEq::numBands * 3;
     }
 
     // ------------------------------------------------------------------
@@ -484,6 +484,264 @@ namespace
     }
 
     // ------------------------------------------------------------------
+    // Sampler helpers
+
+    juce::File testDir()
+    {
+        auto d = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("synth07654-tests");
+        d.createDirectory();
+        return d;
+    }
+
+    // writes a test sample: a sine (or a constant level when freq == 0), 24-bit WAV
+    juce::File writeWav (const juce::String& name, double freq, double seconds, double sr, float amp = 0.8f, int channels = 1)
+    {
+        auto f = testDir().getChildFile (name + ".wav");
+        f.deleteFile();
+        juce::AudioBuffer<float> b (channels, (int) (seconds * sr));
+        for (int ch = 0; ch < channels; ++ch)
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                b.setSample (ch, i, freq > 0.0 ? amp * (float) std::sin (juce::MathConstants<double>::twoPi * freq * i / sr) : amp);
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), sr, (unsigned int) channels, 24, {}, 0));
+        if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+        return f;
+    }
+
+    // only the sampler sounds, the filter wide open, every note at full level
+    void samplerOnly (juce::AudioProcessorValueTreeState& s)
+    {
+        setParam (s, "osc1_on", 0.0f);
+        setParam (s, "osc2_on", 0.0f);
+        setParam (s, "smp_on", 1.0f);
+        setParam (s, "flt_cutoff", 20000.0f);
+        setParam (s, "flt_env", 0.0f);
+        setParam (s, "flt_key", 0.0f);
+        setParam (s, "flt_vel", 0.0f);
+        setParam (s, "amp_attack", 0.0005f);
+        setParam (s, "amp_sustain", 1.0f);
+        setParam (s, "amp_vel", 0.0f);
+        setParam (s, "master_volume", 0.0f);
+    }
+
+    double playAndMeasure (SynthProcessor& p, double sr, int key, float velocity = 1.0f)
+    {
+        std::vector<float> cap;
+        run (p, 1, sr, 256, 0.5, { { key, velocity, 0.0, 10.0 } }, {}, &cap);
+        run (p, 1, sr, 256, 0.05, {}, [] (int blk, juce::MidiBuffer& m) { if (blk == 0) m.addEvent (juce::MidiMessage::allSoundOff (1), 0); });
+        return measureFrequency (cap, sr, (size_t) (0.1 * sr));
+    }
+
+    void testSampler()
+    {
+        section ("Sampler");
+
+        // ---- root notes from names
+        check (Sampler::parseNoteName ("C4") == 60 && Sampler::parseNoteName ("A#2") == 46 && Sampler::parseNoteName ("Eb3") == 51
+               && Sampler::parseNoteName ("C-1") == 0 && Sampler::parseNoteName ("G9") == 127 && Sampler::parseNoteName ("Bass") < 0,
+               "note names");
+        check (Sampler::rootFromFileName ("Piano_C4") == 60, "root from 'Piano_C4'");
+        check (Sampler::rootFromFileName ("Grand Piano F#3 v2") == 54, "root from 'Grand Piano F#3 v2'");
+        check (Sampler::rootFromFileName ("Kick-36") == 36, "root from 'Kick-36'");
+        check (Sampler::rootFromFileName ("Bass_C-1") == 0, "root from 'Bass_C-1'");
+        check (Sampler::rootFromFileName ("Pad 01") < 0, "no root in 'Pad 01' (a take number)");
+
+        // ---- pitch: the file's root, other keys, other sample rates, Tune, Key Track off
+        const auto a4 = writeWav ("sine_A4", 440.0, 1.0, 44100.0);
+        for (double sr : { 44100.0, 48000.0, 96000.0 })
+        {
+            auto p = makeProcessor (1, sr, 256);
+            samplerOnly (p->apvts);
+            p->loadSamples ({ a4.getFullPathName() }, true);
+            auto set = p->getSampleSet();
+            check (set != nullptr && set->zones.size() == 1 && set->zones[0].root == 69, "one sample, root A4");
+            for (auto [key, expected] : { std::pair<int, double> { 69, 440.0 }, { 81, 880.0 }, { 60, 261.626 }, { 45, 110.0 } })
+            {
+                const double f = playAndMeasure (*p, sr, key);
+                check (std::abs (f / expected - 1.0) < 0.002, "sample on key " + juce::String (key) + " at " + juce::String (sr) + " Hz: "
+                       + juce::String (f, 2) + " Hz, expected " + juce::String (expected, 2));
+            }
+        }
+        {
+            auto p = makeProcessor (1, 48000.0, 256);
+            samplerOnly (p->apvts);
+            p->loadSamples ({ a4.getFullPathName() }, true);
+            setParam (p->apvts, "smp_tune", 12.0f);
+            check (std::abs (playAndMeasure (*p, 48000.0, 69) / 880.0 - 1.0) < 0.002, "Tune +12 plays an octave up");
+            setParam (p->apvts, "smp_tune", 0.0f);
+            setParam (p->apvts, "smp_keytrack", 0.0f);
+            check (std::abs (playAndMeasure (*p, 48000.0, 36) / 440.0 - 1.0) < 0.002, "Key Track off: every key plays the sample's own pitch");
+        }
+        {   // no root anywhere: the ROOT knob decides
+            const auto plain = writeWav ("plain tone", 440.0, 1.0, 48000.0);
+            auto p = makeProcessor (1, 48000.0, 256);
+            samplerOnly (p->apvts);
+            setParam (p->apvts, "smp_root", 57.0f);   // A3: the A4 tone sounds an octave up from its root
+            p->loadSamples ({ plain.getFullPathName() }, true);
+            check (std::abs (playAndMeasure (*p, 48000.0, 57) / 440.0 - 1.0) < 0.002, "ROOT knob used for a sample without a root");
+        }
+
+        // ---- several samples: zones over the keyboard, velocity layers
+        {
+            const auto lo = writeWav ("multi_A2", 110.0, 1.0, 48000.0), hi = writeWav ("multi_A5", 880.0, 1.0, 48000.0);
+            auto p = makeProcessor (1, 48000.0, 256);
+            samplerOnly (p->apvts);
+            p->loadSamples ({ hi.getFullPathName(), lo.getFullPathName() }, true);
+            auto set = p->getSampleSet();
+            check (set != nullptr && set->zones.size() == 2, "two samples loaded");
+            if (set != nullptr && set->zones.size() == 2)
+                check (set->zones[0].lowKey == 0 && set->zones[0].highKey == 63 && set->zones[1].lowKey == 64 && set->zones[1].highKey == 127,
+                       "zones split halfway between A2 and A5");
+            check (std::abs (playAndMeasure (*p, 48000.0, 57) / 220.0 - 1.0) < 0.002, "A3 plays from the A2 sample");
+            check (std::abs (playAndMeasure (*p, 48000.0, 84) / 1046.5 - 1.0) < 0.002, "C6 plays from the A5 sample");
+        }
+        {
+            const auto soft = writeWav ("layer_C4_soft", 261.626, 1.0, 48000.0, 0.1f), loud = writeWav ("layer_C4_loud", 261.626, 1.0, 48000.0, 0.8f);
+            auto p = makeProcessor (1, 48000.0, 256);
+            samplerOnly (p->apvts);
+            p->loadSamples ({ loud.getFullPathName(), soft.getFullPathName() }, true);
+            auto quiet = run (*p, 1, 48000.0, 256, 0.3, { { 60, 0.2f, 0.0, 0.25 } });
+            run (*p, 1, 48000.0, 256, 0.5, {});
+            auto strong = run (*p, 1, 48000.0, 256, 0.3, { { 60, 1.0f, 0.0, 0.25 } });
+            std::cout << "  velocity layers: soft note rms " << quiet.rms() << ", hard note rms " << strong.rms() << std::endl;
+            check (strong.rms() > quiet.rms() * 4.0, "same root twice = velocity layers (quiet sample for soft notes)");
+        }
+
+        // ---- loops, and the ends of samples
+        const auto shortTone = writeWav ("short_A4", 440.0, 0.2, 48000.0);
+        for (const auto* mode : { "Off", "Forward", "Ping-Pong" })
+        {
+            auto p = makeProcessor (1, 48000.0, 256);
+            samplerOnly (p->apvts);
+            p->loadSamples ({ shortTone.getFullPathName() }, true);
+            setChoice (p->apvts, "smp_loop", mode);
+            setParam (p->apvts, "smp_loop_start", 0.2f);
+            setParam (p->apvts, "smp_loop_end", 0.8f);
+            setParam (p->apvts, "smp_xfade", 0.1f);
+            const auto st = run (*p, 1, 48000.0, 256, 1.0, { { 69, 1.0f, 0.0, 2.0 } });
+            check (st.finite && st.peak <= 1.0001f, juce::String ("loop ") + mode + ": bounded");
+            check (st.maxJump < 0.03f, juce::String ("loop ") + mode + ": no clicks (largest step " + juce::String (st.maxJump, 4) + ")");
+            const auto later = run (*p, 1, 48000.0, 256, 0.5, {});   // still holding the key, 1 s after a 0.2 s sample
+            if (juce::String (mode) == "Off")
+                check (later.peak < 1.0e-4f, "no loop: silent after the sample ends");
+            else
+                check (later.rms() > 0.05, juce::String ("loop ") + mode + ": keeps sounding while the key is held (rms " + juce::String (later.rms()) + ")");
+        }
+        {   // a sample that ends at full level must not click when it runs out
+            const auto dc = writeWav ("level_A4", 0.0, 0.1, 48000.0, 0.8f);
+            auto p = makeProcessor (1, 48000.0, 256);
+            samplerOnly (p->apvts);
+            setParam (p->apvts, "flt_type", 0.0f);
+            p->loadSamples ({ dc.getFullPathName() }, true);
+            std::vector<float> cap;
+            run (*p, 1, 48000.0, 256, 0.5, { { 69, 1.0f, 0.05, 0.4 } }, {}, &cap);
+            float onsetJump = 0.0f, endJump = 0.0f;   // the note's own attack vs the moment the sample runs out (0.15 s)
+            for (size_t i = 1; i < cap.size(); ++i)
+                (i < (size_t) (0.1 * 48000.0) ? onsetJump : endJump) = juce::jmax (i < (size_t) (0.1 * 48000.0) ? onsetJump : endJump, std::abs (cap[i] - cap[i - 1]));
+            std::cout << "  constant-level sample: largest step at the attack " << onsetJump << ", where the sample ends " << endJump << std::endl;
+            check (endJump < 0.005f, "a sample that stops abruptly is faded out (largest step " + juce::String (endJump, 4) + ")");
+            setParam (p->apvts, "smp_start", 0.5f);   // and starting in the middle fades in
+            const auto st2 = run (*p, 1, 48000.0, 256, 0.3, { { 69, 1.0f, 0.05, 0.25 } });
+            check (st2.maxJump < 0.02f, "starting mid-sample is faded in (largest step " + juce::String (st2.maxJump, 4) + ")");
+        }
+
+        // ---- sessions remember their samples; missing files are reported, not fatal
+        {
+            SynthProcessor a;
+            a.loadSamples ({ a4.getFullPathName() }, true);
+            juce::MemoryBlock mb;
+            a.getStateInformation (mb);
+            SynthProcessor b;
+            b.setStateInformation (mb.getData(), (int) mb.getSize());
+            check (b.waitForSamples (20000), "session samples load");
+            auto set = b.getSampleSet();
+            check (set != nullptr && set->zones.size() == 1 && b.getSamplePaths() == juce::StringArray (a4.getFullPathName()),
+                   "a reopened session has its samples again");
+
+            SynthProcessor c;
+            c.loadSamples ({ testDir().getChildFile ("does not exist.wav").getFullPathName(), a4.getFullPathName() }, true);
+            auto cs = c.getSampleSet();
+            check (cs != nullptr && cs->zones.size() == 1 && cs->problems.size() == 1, "a missing file is reported and the others still load");
+
+            c.clearSamples();
+            check (c.getSampleSet() == nullptr && c.getSamplePaths().isEmpty(), "CLEAR empties the sampler");
+        }
+
+        // ---- loading and swapping while notes play (the audio thread must never wait or crash)
+        {
+            const auto other = writeWav ("other_C3", 130.81, 0.5, 48000.0, 0.5f, 2);
+            auto p = makeProcessor (2, 48000.0, 128);
+            samplerOnly (p->apvts);
+            setChoice (p->apvts, "smp_loop", "Forward");
+            juce::Random rng (11);
+            const auto st = run (*p, 2, 48000.0, 128, 3.0, chord (2.5), [&] (int blk, juce::MidiBuffer& m)
+            {
+                if (blk % 25 == 0)
+                {
+                    switch (rng.nextInt (3))
+                    {
+                        case 0:  p->loadSamples ({ a4.getFullPathName() }); break;
+                        case 1:  p->loadSamples ({ other.getFullPathName(), shortTone.getFullPathName() }); break;
+                        default: p->clearSamples(); break;
+                    }
+                }
+                if (blk % 10 == 0) m.addEvent (juce::MidiMessage::noteOn (1, 40 + rng.nextInt (40), (juce::uint8) 100), 0);
+            });
+            check (st.finite && st.peak <= 1.0001f, "swapping samples while playing");
+            p->waitForSamples (20000);
+            for (int i = 0; i < 4; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (300);   // the graveyard frees old sets
+        }
+        testDir().deleteRecursively();
+    }
+
+    // ------------------------------------------------------------------
+    void testEq()
+    {
+        section ("Output EQ: 10 bands, and 5-band sessions converted");
+        double level[2] {};
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            auto p = makeProcessor (2, 48000.0, 512);
+            setParam (p->apvts, "noise_level", 1.0f);   // broadband, so every band has something to cut
+            setParam (p->apvts, "flt_cutoff", 20000.0f);
+            for (int b = 0; b < VoidEq::numBands; ++b)
+                setParam (p->apvts, VoidEq::paramId (b, "gain"), pass == 0 ? 0.0f : -18.0f);
+            level[pass] = run (*p, 2, 48000.0, 512, 1.0, chord (1.0)).rms();
+        }
+        std::cout << "  every band at -18 dB leaves " << level[1] / level[0] * 100.0 << " % of the level" << std::endl;
+        check (level[1] < level[0] * 0.2, "all ten bands cut");
+
+        // a session saved with 5 bands (state version 1): band 5 was the high shelf
+        SynthProcessor a;
+        juce::MemoryBlock mb;
+        a.getStateInformation (mb);
+        auto tree = juce::ValueTree::fromXml (*juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize()));
+        tree.removeProperty ("stateVersion", nullptr);
+        for (int i = tree.getNumChildren(); --i >= 0;)
+        {
+            const auto pid = tree.getChild (i).getProperty ("id").toString();
+            for (int b = 5; b < 10; ++b)
+                if (pid.startsWith ("eq" + juce::String (b + 1) + "_")) tree.removeChild (i, nullptr);
+        }
+        for (auto child : tree)
+        {
+            const auto pid = child.getProperty ("id").toString();
+            if (pid == "eq5_gain") child.setProperty ("value", 6.0f, nullptr);
+            if (pid == "eq5_freq") child.setProperty ("value", 12000.0f, nullptr);
+            if (pid == "eq2_gain") child.setProperty ("value", -3.0f, nullptr);
+        }
+        juce::MemoryBlock old;
+        juce::AudioProcessor::copyXmlToBinary (*tree.createXml(), old);
+        SynthProcessor b;
+        b.setStateInformation (old.getData(), (int) old.getSize());
+        auto value = [&b] (const char* pid) { auto* p = b.apvts.getParameter (pid); return p->convertFrom0to1 (p->getValue()); };
+        check (std::abs (value ("eq10_gain") - 6.0f) < 0.01f && std::abs (value ("eq10_freq") - 12000.0f) < 1.0f,
+               "old high shelf (band 5) moves to band 10");
+        check (std::abs (value ("eq5_gain")) < 0.01f, "new band 5 starts flat");
+        check (std::abs (value ("eq2_gain") + 3.0f) < 0.01f, "bands 1-4 keep their settings");
+    }
+
+    // ------------------------------------------------------------------
     void testState()
     {
         section ("Save and recall (what FL does with projects and presets)");
@@ -546,6 +804,25 @@ namespace
     {
         section ("Editor");
         auto p = makeProcessor (2, 48000.0, 512);
+        // a sample in the sampler, so the waveform view is drawn (decaying tone with a loop set)
+        {
+            auto f = testDir().getChildFile ("Editor Tone C3.wav");
+            juce::AudioBuffer<float> b (2, 48000);
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    b.setSample (ch, i, 0.8f * std::exp (-3.0f * i / 48000.0f) * (float) std::sin (juce::MathConstants<double>::twoPi * 130.81 * i / 48000.0
+                                                                                               + 0.3 * std::sin (juce::MathConstants<double>::twoPi * 2.0 * i / 48000.0)));
+            juce::WavAudioFormat wav;
+            f.deleteFile();
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), 48000.0, 2, 24, {}, 0));
+            if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            w.reset();
+            p->loadSamples ({ f.getFullPathName() }, true);
+            setParam (p->apvts, "smp_on", 1.0f);
+            setChoice (p->apvts, "smp_loop", "Forward");
+            setParam (p->apvts, "smp_loop_start", 0.3f);
+            setParam (p->apvts, "smp_loop_end", 0.7f);
+        }
         for (int round = 0; round < 3; ++round)
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
@@ -567,6 +844,10 @@ namespace
 
             // presets while the window is open (the editor's attachments must follow)
             Presets::apply (p->apvts, 10 + round * 7);
+            setParam (p->apvts, "smp_on", 1.0f);
+            setChoice (p->apvts, "smp_loop", "Forward");
+            setParam (p->apvts, "smp_loop_start", 0.3f);
+            setParam (p->apvts, "smp_loop_end", 0.7f);
             run (*p, 2, 48000.0, 512, 1.0, chord (0.6));
             for (int i = 0; i < 5; ++i)
                 juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
@@ -695,6 +976,8 @@ int main (int argc, char* argv[])
         testWorstCase();
         testAutomationFuzz();
         testSilence();
+        testSampler();
+        testEq();
     }
     testState();
     // paths may be relative to where the program was started

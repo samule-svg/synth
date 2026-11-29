@@ -13,13 +13,23 @@ namespace Choices
     inline const juce::StringArray filterTypes { "LP 24", "LP 12", "HP 12", "BP 12" };
     inline const juce::StringArray lfoWaves    { "Sine", "Triangle", "Saw", "Square", "S&H" };
     inline const juce::StringArray voiceModes  { "Poly", "Mono", "Legato" };
+    inline const juce::StringArray loopModes   { "Off", "Forward", "Ping-Pong" };
 }
 
-class SynthProcessor : public juce::AudioProcessor
+// MIDI note name, C4 = 60 (middle C)
+inline juce::String noteName (int midi)
+{
+    static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    midi = juce::jlimit (0, 127, midi);
+    return juce::String (names[midi % 12]) + juce::String (midi / 12 - 1);
+}
+
+class SynthProcessor : public juce::AudioProcessor,
+                       private juce::Timer
 {
 public:
     SynthProcessor();
-    ~SynthProcessor() override = default;
+    ~SynthProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -47,7 +57,18 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
     // Saved with every session. Raise it when a change needs old sessions converted in setStateInformation.
-    static constexpr int stateVersion = 1;
+    // 2: the EQ went from 5 to 10 bands (setStateInformation converts version 1 sessions).
+    static constexpr int stateVersion = 2;
+
+    // ---- sampler (message thread). The files are read on a background thread; the audio keeps
+    // playing the previous sounds until the new ones are ready. The paths are saved with the session.
+    void loadSamples (const juce::StringArray& paths, bool waitUntilLoaded = false);
+    void clearSamples();
+    juce::StringArray getSamplePaths() const;
+    Sampler::SampleSet::Ptr getSampleSet() const;     // what is loaded now (nullptr: nothing)
+    bool isLoadingSamples() const                     { return loading.load() > 0; }
+    int getLastZone() const                           { return lastZone.load(); }   // the zone the last note played
+    bool waitForSamples (int timeoutMs);              // for the tests
 
     // Spectrum feed for the editor's graph: the output after the EQ (mono).
     // The audio thread writes, the editor reads; lock-free, and if the editor is closed the
@@ -70,6 +91,9 @@ private:
     void render (float* left, float* right, int n);
     void updateTick (int n);
 
+    void startLoading (const juce::StringArray& paths, bool wait);
+    void timerCallback() override;   // frees sample sets nobody plays any more (message thread)
+
     struct OscPtrs { std::atomic<float> *on, *wave, *octave, *semi, *fine, *pw, *level; };
     OscPtrs osc[2] {};
     std::atomic<float> *uniVoices = nullptr, *uniDetune = nullptr, *uniSpread = nullptr,
@@ -81,7 +105,10 @@ private:
                        *lfoWave = nullptr, *lfoRate = nullptr, *lfoPitch = nullptr, *lfoCutoff = nullptr,
                        *lfoAmp = nullptr, *lfoWheel = nullptr,
                        *voiceMode = nullptr, *voiceCount = nullptr, *glide = nullptr, *bendRange = nullptr,
-                       *masterVol = nullptr;
+                       *masterVol = nullptr,
+                       *smpOn = nullptr, *smpLevel = nullptr, *smpRoot = nullptr, *smpTune = nullptr, *smpFine = nullptr,
+                       *smpStart = nullptr, *smpLoop = nullptr, *smpLoopStart = nullptr, *smpLoopEnd = nullptr,
+                       *smpXfade = nullptr, *smpKeytrack = nullptr;
 
     std::array<Synth::Voice, Synth::numVoiceSlots> voices;
     Synth::TickParams tick;
@@ -107,7 +134,7 @@ private:
         inline float step (float target, float k) { if (! primed) { v = target; primed = true; } v += (target - v) * k; return v; }
     };
     Smoothed sOscLevel[2], sOscPw[2], sOscFine[2], sDetune, sSpread, sSub, sNoise,
-             sLogCutoff, sRes, sDrive, sEnvAmt, sLfoPitch, sLfoCutoff, sLfoAmp, sMaster;
+             sLogCutoff, sRes, sDrive, sEnvAmt, sLfoPitch, sLfoCutoff, sLfoAmp, sMaster, sSmpLevel;
     float masterNow = 0.0f, masterPrev = 0.0f;
 
     // LFO (one for the whole instrument, free running)
@@ -116,6 +143,15 @@ private:
 
     std::vector<float> outL, outR;
 
+    // sampler sets: 'currentSet' is the newest (written by the loader, under setLock); the audio thread
+    // copies it into 'playingSet' when it can take the lock without waiting. Replaced sets wait in the
+    // graveyard until no voice plays them, and are then freed on the message thread, never on the audio thread.
+    Sampler::SampleSet::Ptr currentSet, playingSet;
+    mutable juce::SpinLock setLock;
+    juce::Array<Sampler::SampleSet::Ptr> graveyard;
+    juce::CriticalSection graveyardLock;
+    std::atomic<int> loading { 0 }, loadGeneration { 0 }, lastZone { -1 };
+
     VoidEq::Equalizer eq;
     std::atomic<float>* eqOnPtr = nullptr;
     std::array<std::atomic<float>*, VoidEq::numBands> eqFreqPtr {}, eqGainPtr {}, eqQPtr {};
@@ -123,6 +159,8 @@ private:
     juce::AbstractFifo analyserFifo { 16384 };
     std::vector<float> analyserBuffer = std::vector<float> (16384, 0.0f);
     void pushAnalyser (const float* left, const float* right, int n);
+
+    juce::ThreadPool loader { 1 };   // last member: destroyed first, so no load runs on a half-destroyed processor
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthProcessor)
 };

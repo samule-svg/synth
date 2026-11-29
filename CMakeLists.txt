@@ -40,13 +40,18 @@ juce_add_plugin(Synth07654
     VST3_CATEGORIES Instrument Synth)
 
 # Makefile builds drop a "#" from compiler definitions without a word, which leaves the plugin with no
-# name at all. So the name goes to the compiler as "\04307654": in C++, \043 is the code of "#".
-# (juce_add_plugin above has already written the plain "#07654" into the bundle's info files.)
-set_target_properties(Synth07654 PROPERTIES JUCE_PLUGIN_NAME "\\04307654")
+# name at all. So there the name goes to the compiler as "\04307654": in C++, \043 is the code of "#".
+# Xcode passes "#" through fine but drops the backslash (it would make the name "04307654"), so it keeps
+# the plain name. (juce_add_plugin above has already written "#07654" into the bundle's info files.)
+# The GitHub build checks the name that comes out on Windows and Mac.
+if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
+    set_target_properties(Synth07654 PROPERTIES JUCE_PLUGIN_NAME "\\04307654")
+endif()
 
 # The source files; tests/CMakeLists.txt compiles the same list into the test program.
 set(PLUGIN_SOURCES
     Source/Equalizer.h
+    Source/Sampler.h
     Source/SynthVoice.h
     Source/PluginProcessor.h
     Source/PluginProcessor.cpp

@@ -101,7 +101,173 @@ private:
     std::array<std::unique_ptr<juce::ParameterAttachment>, 4> attachments;
 };
 
+// The sampler's waveform: the sample the last note played, with its start point and loop drawn on it.
+// Drag a marker to move it. Empty: a hint to drop files here.
+class SampleView : public juce::Component, public juce::TooltipClient, private juce::Timer
+{
+public:
+    SampleView (SynthProcessor& p, juce::Colour c) : processor (p), colour (c)
+    {
+        for (const auto* id : { "smp_start", "smp_loop_start", "smp_loop_end", "smp_loop", "smp_on", "smp_xfade" })
+            params.push_back (p.apvts.getParameter (id));
+        startTimerHz (15);
+    }
+
+    std::function<void()> onEmptyClick;   // the editor opens the file chooser
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        g.setColour (juce::Colour (0xff17181b));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (VoidColours::panelOutline);
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+
+        const auto set = processor.getSampleSet();
+        g.setFont (juce::FontOptions (11.0f));
+        if (set == nullptr || set->zones.empty())
+        {
+            g.setColour (juce::Colour (0xff7d818a));
+            const juce::String text = processor.isLoadingSamples() ? "Loading..."
+                                    : set != nullptr && ! set->problems.isEmpty() ? set->problems[0]
+                                    : "Drop audio files or a folder here (WAV, AIFF, FLAC, OGG), or click LOAD";
+            g.drawFittedText (text, getLocalBounds().reduced (8), juce::Justification::centred, 2);
+            return;
+        }
+
+        const int zi = juce::jlimit (0, (int) set->zones.size() - 1, processor.getLastZone() < 0 ? 0 : processor.getLastZone());
+        const auto& z = set->zones[(size_t) zi];
+        const bool on = value (4) > 0.5f;
+        const auto wave = r.reduced (2.0f, 14.0f);
+
+        // loop region
+        const int loop = juce::roundToInt (value (3));
+        const float ls = juce::jmin (value (1), value (2)), le = juce::jmax (value (1), value (2));
+        if (loop > 0)
+        {
+            g.setColour (colour.withAlpha (0.12f));
+            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xFor (ls), wave.getY(), xFor (le), wave.getBottom()));
+            if (loop == 1 && value (5) > 0.0f)   // crossfade zone before the loop end
+            {
+                const float xf = juce::jmin (value (5) * (le - ls), ls, (le - ls) * 0.5f);
+                g.setColour (colour.withAlpha (0.18f));
+                g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xFor (le - xf), wave.getY(), xFor (le), wave.getBottom()));
+            }
+        }
+
+        // the waveform (min/max per column)
+        g.setColour (colour.withAlpha (on ? 0.85f : 0.35f));
+        const int cols = Sampler::peakColumns;
+        const float peak = juce::jmax (0.05f, *std::max_element (z.peaks.begin(), z.peaks.end()), -*std::min_element (z.peaks.begin(), z.peaks.end()));
+        const float colW = wave.getWidth() / (float) cols;
+        for (int c = 0; c < cols; ++c)
+        {
+            const float x = wave.getX() + colW * (float) c;
+            const float lo = z.peaks[(size_t) c * 2] / peak, hi = z.peaks[(size_t) c * 2 + 1] / peak;
+            const float top = wave.getCentreY() - hi * wave.getHeight() * 0.5f, bottom = wave.getCentreY() - lo * wave.getHeight() * 0.5f;
+            g.fillRect (x, top, colW + 0.6f, juce::jmax (1.0f, bottom - top));   // touching columns: a solid shape
+        }
+
+        // markers: start (white), loop start and end (accent)
+        auto marker = [&] (float pos, juce::Colour c, const char* tag)
+        {
+            const float x = xFor (pos);
+            g.setColour (c);
+            g.drawLine (x, wave.getY() - 2.0f, x, wave.getBottom() + 2.0f, 1.5f);
+            g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
+            g.drawText (tag, juce::Rectangle<float> (x - 12.0f, r.getBottom() - 13.0f, 24.0f, 12.0f), juce::Justification::centred, false);
+        };
+        if (loop > 0)
+        {
+            marker (ls, colour, "L");
+            marker (le, colour, "L");
+        }
+        marker (value (0), juce::Colours::white, "S");
+
+        // what is shown, and how the set is laid out
+        const int root = z.root >= 0 ? z.root : juce::roundToInt (processor.apvts.getRawParameterValue ("smp_root")->load());
+        juce::String info = z.name + "   root " + noteName (root) + (z.root < 0 ? " (ROOT knob)" : "")
+                          + "   keys " + noteName (z.lowKey) + "-" + noteName (z.highKey);
+        if (z.lowVel > 0 || z.highVel < 127) info << "   velocity " << z.lowVel << "-" << z.highVel;
+        info << "   " << juce::String (z.audio.getNumSamples() / z.sampleRate, 2) << " s";
+        g.setFont (juce::FontOptions (10.0f));
+        g.setColour (VoidColours::textDim);
+        g.drawText (info, r.reduced (6.0f, 1.0f).removeFromTop (13.0f), juce::Justification::centredLeft, true);
+        juce::String summary = juce::String ((int) set->zones.size()) + (set->zones.size() == 1 ? " sample" : " samples");
+        if (! set->problems.isEmpty()) summary << ", " << set->problems.size() << " not loaded";
+        if (processor.isLoadingSamples()) summary = "Loading...";
+        g.setColour (set->problems.isEmpty() ? juce::Colour (0xff7d818a) : juce::Colour (0xffe0735a));
+        g.drawText (summary, r.reduced (6.0f, 1.0f).removeFromTop (13.0f), juce::Justification::centredRight, true);
+    }
+
+    juce::String getTooltip() override
+    {
+        const auto set = processor.getSampleSet();
+        if (set == nullptr || set->problems.isEmpty())
+            return "Drag S to move the start, L to move the loop. Drop files here to replace the samples.";
+        return "Not loaded:\n" + set->problems.joinIntoString ("\n");
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        const auto set = processor.getSampleSet();
+        if (set == nullptr || set->zones.empty())
+        {
+            if (onEmptyClick) onEmptyClick();
+            return;
+        }
+        // the nearest marker within reach (start, loop start, loop end)
+        dragging = -1;
+        float best = 10.0f;
+        for (int m : { 0, 1, 2 })
+        {
+            if (m > 0 && juce::roundToInt (value (3)) == 0) continue;
+            const float d = std::abs (xFor (value (m)) - e.position.x);
+            if (d < best) { best = d; dragging = m; }
+        }
+        if (dragging >= 0) params[(size_t) dragging]->beginChangeGesture();
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (dragging < 0) return;
+        const auto wave = getLocalBounds().toFloat().reduced (2.0f, 14.0f);
+        const float v = juce::jlimit (0.0f, 1.0f, (e.position.x - wave.getX()) / wave.getWidth());
+        auto* p = params[(size_t) dragging];
+        p->setValueNotifyingHost (p->convertTo0to1 (v));
+    }
+
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        if (dragging >= 0) params[(size_t) dragging]->endChangeGesture();
+        dragging = -1;
+    }
+
+    void mouseMove (const juce::MouseEvent& e) override
+    {
+        bool near = false;
+        for (int m : { 0, 1, 2 })
+            near |= std::abs (xFor (value (m)) - e.position.x) < 10.0f && (m == 0 || juce::roundToInt (value (3)) > 0);
+        setMouseCursor (near ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    }
+
+private:
+    float value (int i) const { auto* p = params[(size_t) i]; return p->convertFrom0to1 (p->getValue()); }
+    float xFor (float pos) const
+    {
+        const auto wave = getLocalBounds().toFloat().reduced (2.0f, 14.0f);
+        return wave.getX() + wave.getWidth() * juce::jlimit (0.0f, 1.0f, pos);
+    }
+    void timerCallback() override { repaint(); }
+
+    SynthProcessor& processor;
+    juce::Colour colour;
+    std::vector<juce::RangedAudioParameter*> params;
+    int dragging = -1;
+};
+
 class SynthEditor : public juce::AudioProcessorEditor,
+                    public juce::FileDragAndDropTarget,
                     private juce::ValueTree::Listener,
                     private juce::AsyncUpdater
 {
@@ -112,11 +278,17 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int editorWidth = 1200, editorHeight = 650;
+    static constexpr int editorWidth = 1200, editorHeight = 740;
+
+    // drop audio files or folders anywhere on the window to load them into the sampler
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
+    static juce::StringArray audioFilesIn (const juce::StringArray& filesOrFolders);
+    void loadIntoSampler (const juce::StringArray& files);
 
 private:
     // the panels on screen, left to right, top to bottom
-    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, master, numPanels };
+    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, master, numPanels };
     struct Panel { const char* title; juce::Colour colour; int numKnobs; juce::Rectangle<int> bounds; };
 
     struct Knob
@@ -151,6 +323,14 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> oscOnAttachment[2];
     std::unique_ptr<EnvelopeView> filterEnvView, ampEnvView;
     juce::Label mixHint;
+
+    // sampler
+    void chooseSampleFiles();
+    std::unique_ptr<SampleView> sampleView;
+    std::unique_ptr<ChoiceButtons> loopModeButtons;
+    juce::TextButton samplerOn, keyTrackButton { "KEY TRACK" }, loadButton { "LOAD..." }, clearButton { "CLEAR" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> samplerOnAttachment, keyTrackAttachment;
+    std::unique_ptr<juce::FileChooser> chooser;
 
     // header: preset browser
     juce::TextButton prevPreset { "<" }, nextPreset { ">" };

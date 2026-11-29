@@ -7,7 +7,8 @@ namespace
                        silver { 0xffe4e6ea };
 
     constexpr int margin = 13, cell = 58, pad = 6, gap = 8, titleH = 18, buttonRowH = 20;
-    constexpr int rowATop = 62, rowBTop = 206, rowH = 136, bottomTop = 350;
+    constexpr int rowATop = 62, rowBTop = 206, rowCTop = 350, rowH = 136, bottomTop = 494;
+    const juce::Colour ice { 0xff9fd8e8 };   // the sampler
 }
 
 SynthEditor::SynthEditor (SynthProcessor& p)
@@ -20,7 +21,8 @@ SynthEditor::SynthEditor (SynthProcessor& p)
 
     panels = { { { "OSC 1", gold, 5, {} }, { "OSC 2", sky, 5, {} }, { "UNISON  /  SUB  /  NOISE", jade, 5, {} },
                  { "VOICE", violet, 4, {} }, { "FILTER", amber, 6, {} }, { "FILTER ENVELOPE", sand, 4, {} },
-                 { "AMP ENVELOPE", teal, 4, {} }, { "LFO", rose, 5, {} }, { "MASTER", silver, 1, {} } } };
+                 { "AMP ENVELOPE", teal, 4, {} }, { "LFO", rose, 5, {} }, { "SAMPLER", ice, 8, {} },
+                 { "MASTER", silver, 1, {} } } };
 
     auto& s = processor.apvts;
 
@@ -107,6 +109,45 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     knobs[knobs.size() - 1]->slider.setTooltip ("Vibrato added by the mod wheel");
     lfoWaveButtons = std::make_unique<ChoiceButtons> (s, "lfo_wave", juce::StringArray { "SIN", "TRI", "SAW", "SQR", "S&H" }, rose);
     addAndMakeVisible (*lfoWaveButtons);
+
+    // ---- sampler
+    addKnob ("smp_level",      "LEVEL",   PanelId::sampler);
+    addKnob ("smp_root",       "ROOT",    PanelId::sampler);
+    addKnob ("smp_tune",       "TUNE",    PanelId::sampler, true);
+    addKnob ("smp_fine",       "FINE",    PanelId::sampler, true);
+    addKnob ("smp_start",      "START",   PanelId::sampler);
+    addKnob ("smp_loop_start", "LOOP IN", PanelId::sampler);
+    addKnob ("smp_loop_end",   "LOOP OUT", PanelId::sampler);
+    addKnob ("smp_xfade",      "X-FADE",  PanelId::sampler);
+    knobs[knobs.size() - 7]->slider.setTooltip ("Root note for samples that do not name their own (C4 = middle C)");
+    knobs[knobs.size() - 1]->slider.setTooltip ("Loop crossfade (Forward loops): smooths the jump back to the loop start");
+
+    sampleView = std::make_unique<SampleView> (processor, ice);
+    sampleView->onEmptyClick = [this] { chooseSampleFiles(); };
+    addAndMakeVisible (*sampleView);
+
+    loopModeButtons = std::make_unique<ChoiceButtons> (s, "smp_loop", juce::StringArray { "NO LOOP", "LOOP", "PING-PONG" }, ice);
+    addAndMakeVisible (*loopModeButtons);
+
+    samplerOn.setButtonText ("ON");
+    samplerOn.setClickingTogglesState (true);
+    samplerOn.setColour (juce::TextButton::buttonOnColourId, ice);
+    samplerOn.setTooltip ("Sampler on/off");
+    addAndMakeVisible (samplerOn);
+    samplerOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "smp_on", samplerOn);
+
+    keyTrackButton.setClickingTogglesState (true);
+    keyTrackButton.setColour (juce::TextButton::buttonOnColourId, ice);
+    keyTrackButton.setTooltip ("On: the sample follows the keyboard. Off: every key plays it at its own pitch (drums, effects)");
+    addAndMakeVisible (keyTrackButton);
+    keyTrackAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "smp_keytrack", keyTrackButton);
+
+    loadButton.setTooltip ("Load one sample, or several to spread over the keyboard (you can also drop files or a folder on the window)");
+    loadButton.onClick = [this] { chooseSampleFiles(); };
+    addAndMakeVisible (loadButton);
+    clearButton.setTooltip ("Remove the samples");
+    clearButton.onClick = [this] { processor.clearSamples(); };
+    addAndMakeVisible (clearButton);
 
     // ---- master
     addKnob ("master_volume", "VOLUME", PanelId::master);
@@ -254,6 +295,71 @@ void SynthEditor::addKnob (const juce::String& paramId, const juce::String& labe
     knobs.push_back (std::move (k));
 }
 
+// ---- sampler: choosing and dropping files
+
+juce::StringArray SynthEditor::audioFilesIn (const juce::StringArray& filesOrFolders)
+{
+    const juce::String patterns = "*.wav;*.wave;*.aif;*.aiff;*.flac;*.ogg";
+    juce::StringArray out;
+    for (const auto& path : filesOrFolders)
+    {
+        const juce::File f (path);
+        if (f.isDirectory())   // a folder: its audio files (and those of its subfolders)
+        {
+            for (const auto& entry : juce::RangedDirectoryIterator (f, true, patterns, juce::File::findFiles))
+                if (out.size() < Sampler::maxFiles)
+                    out.add (entry.getFile().getFullPathName());
+        }
+        else if (f.hasFileExtension ("wav;wave;aif;aiff;flac;ogg"))
+            out.add (f.getFullPathName());
+    }
+    out.sortNatural();   // "Piano C2, C3 ... C10" in a sensible order
+    return out;
+}
+
+bool SynthEditor::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (const auto& path : files)
+        if (juce::File (path).isDirectory() || juce::File (path).hasFileExtension ("wav;wave;aif;aiff;flac;ogg"))
+            return true;
+    return false;
+}
+
+void SynthEditor::filesDropped (const juce::StringArray& files, int, int)
+{
+    loadIntoSampler (audioFilesIn (files));
+}
+
+void SynthEditor::loadIntoSampler (const juce::StringArray& files)
+{
+    if (files.isEmpty()) return;
+    processor.loadSamples (files);
+    if (auto* on = processor.apvts.getParameter ("smp_on"); on != nullptr && on->getValue() < 0.5f)
+    {
+        on->beginChangeGesture();
+        on->setValueNotifyingHost (1.0f);   // loading samples means you want to hear them
+        on->endChangeGesture();
+    }
+}
+
+void SynthEditor::chooseSampleFiles()
+{
+    const auto paths = processor.getSamplePaths();
+    const auto start = paths.isEmpty() ? juce::File::getSpecialLocation (juce::File::userMusicDirectory) : juce::File (paths[0]).getParentDirectory();
+    chooser = std::make_unique<juce::FileChooser> ("Load samples (choose several to spread them over the keyboard)", start,
+                                                   "*.wav;*.wave;*.aif;*.aiff;*.flac;*.ogg");
+    juce::Component::SafePointer<SynthEditor> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::canSelectMultipleItems,
+                          [safe] (const juce::FileChooser& fc)
+                          {
+                              if (safe == nullptr) return;
+                              juce::StringArray files;
+                              for (const auto& f : fc.getResults()) files.add (f.getFullPathName());
+                              safe->loadIntoSampler (audioFilesIn (files));
+                          });
+}
+
 void SynthEditor::choosePreset (int index)
 {
     if (index >= 0 && index < Presets::numPresets)
@@ -362,6 +468,8 @@ void SynthEditor::resized()
     };
     placeRow ({ osc1, osc2, mix, voice }, rowATop);
     placeRow ({ filter, filterEnv, ampEnv, lfo }, rowBTop);
+    // the sampler takes the whole third row: the waveform on the left, its knobs on the right
+    panels[(size_t) sampler].bounds = { margin, rowCTop, getWidth() - 2 * margin, rowH };
 
     // the button row under each panel's title
     auto buttonRow = [this] (PanelId id)
@@ -382,6 +490,24 @@ void SynthEditor::resized()
     ampEnvView->setBounds (buttonRow (ampEnv));
     lfoWaveButtons->setBounds (buttonRow (lfo));
 
+    {
+        const auto& b = panels[(size_t) sampler].bounds;
+        samplerOn.setBounds (b.getRight() - pad - 34, b.getY() + 4, 34, 16);
+        const int knobsW = 8 * cell;
+        const int knobsX = b.getRight() - pad - knobsW;
+        auto row = juce::Rectangle<int> (knobsX, b.getY() + titleH + 8, knobsW, buttonRowH);
+        keyTrackButton.setBounds (row.removeFromRight (2 * cell - 4));
+        row.removeFromRight (8);
+        loopModeButtons->setBounds (row);
+        auto left = juce::Rectangle<int> (b.getX() + pad, b.getY() + titleH + 8, knobsX - 14 - (b.getX() + pad), b.getHeight() - titleH - 14);
+        auto top = left.removeFromTop (buttonRowH);
+        loadButton.setBounds (top.removeFromLeft (80));
+        top.removeFromLeft (6);
+        clearButton.setBounds (top.removeFromLeft (60));
+        left.removeFromTop (6);
+        sampleView->setBounds (left);
+    }
+
     // ---- bottom: EQ on the left, master on the right
     const int masterW = 220;
     auto& mp = panels[(size_t) master];
@@ -395,15 +521,16 @@ void SynthEditor::resized()
         if (k->panel == master)
         {
             auto r = p.bounds.reduced (pad).withTrimmedTop (titleH + 6);
-            auto knobArea = r.removeFromTop (150).withSizeKeepingCentre (130, 150);
+            auto knobArea = r.removeFromTop (128).withSizeKeepingCentre (120, 128);
             k->label.setBounds (knobArea.removeFromTop (14));
             k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 16);
             k->slider.setBounds (knobArea);
-            nameBox = r.withTrimmedTop (8).withHeight (64);
+            nameBox = r.withTrimmedTop (4).withHeight (62);
             continue;
         }
         const int i = used[(size_t) k->panel]++;
-        auto r = juce::Rectangle<int> (p.bounds.getX() + pad + i * cell, p.bounds.getY() + titleH + 8 + buttonRowH + 6,
+        const int x0 = k->panel == sampler ? p.bounds.getRight() - pad - p.numKnobs * cell : p.bounds.getX() + pad;   // sampler knobs sit on the right
+        auto r = juce::Rectangle<int> (x0 + i * cell, p.bounds.getY() + titleH + 8 + buttonRowH + 6,
                                        cell, rowH - (titleH + 8 + buttonRowH + 6) - 4);
         k->label.setBounds (r.removeFromTop (13));
         k->slider.setBounds (r);
@@ -418,9 +545,9 @@ void SynthEditor::resized()
     row.removeFromLeft (6);
     eqFlatButton.setBounds (row.removeFromLeft (52));
     row.removeFromLeft (14);
-    for (auto& bb : bandButtons) { bb.setBounds (row.removeFromLeft (28)); row.removeFromLeft (4); }
+    for (auto& bb : bandButtons) { bb.setBounds (row.removeFromLeft (26)); row.removeFromLeft (3); }
     row.removeFromLeft (8);
-    bandLabel.setBounds (row.removeFromLeft (128));
+    bandLabel.setBounds (row.removeFromLeft (124));
     const int knobCellW = row.getWidth() / (int) bandKnobs.size();
     for (auto& k : bandKnobs)
     {

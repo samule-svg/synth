@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include "Sampler.h"
 
 // #07654 sound engine: the building blocks (oscillators, envelopes, filter) and one voice.
 // The processor (PluginProcessor.cpp) reads the parameters, smooths them, and hands every voice a
@@ -156,6 +157,40 @@ namespace Synth
         }
     };
 
+    // ---------------- sampler playback ----------------
+
+    enum class LoopMode { off, forward, pingPong };
+
+    // 4-point Hermite interpolation: much cleaner than linear when a sample is played at another pitch
+    inline float hermite (const float* d, int len, double pos)
+    {
+        const int i = (int) pos;
+        const float t = (float) (pos - (double) i);
+        float xm1, x0, x1, x2;
+        if (i >= 1 && i + 2 < len) { xm1 = d[i - 1]; x0 = d[i]; x1 = d[i + 1]; x2 = d[i + 2]; }
+        else
+        {
+            auto at = [d, len] (int k) { return d[juce::jlimit (0, len - 1, k)]; };
+            xm1 = at (i - 1); x0 = at (i); x1 = at (i + 1); x2 = at (i + 2);
+        }
+        const float c1 = 0.5f * (x1 - xm1);
+        const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
+        const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+        return ((c3 * t + c2) * t + c1) * t + x0;
+    }
+
+    struct SamplerSettings
+    {
+        bool on = false, keyTrack = true;
+        float level = 0.8f;
+        float tune = 0.0f;             // semitones (+ cents / 100)
+        int defaultRoot = 60;          // for samples without a root note of their own
+        float start = 0.0f;            // 0..1 of the sample
+        LoopMode loop = LoopMode::off;
+        float loopStart = 0.0f, loopEnd = 1.0f;   // 0..1 of the sample
+        float crossfade = 0.0f;        // 0..1 of the loop length (forward loops)
+    };
+
     // ---------------- what a voice needs for one control tick ----------------
 
     struct OscSettings
@@ -187,6 +222,7 @@ namespace Synth
         float cutoffModOct = 0.0f;     // octaves: LFO to cutoff
         float ampMod = 1.0f;           // gain: LFO tremolo
         float glideK = 1.0f;           // portamento step for this tick (1 = jump)
+        SamplerSettings smp;
     };
 
     // ---------------- one voice ----------------
@@ -214,6 +250,8 @@ namespace Synth
 
         void hardReset()
         {
+            sampleSet = nullptr;   // (never the last reference: the processor keeps every set alive until the message thread frees it)
+            zone = nullptr;
             ampEnv.reset();
             filterEnv.reset();
             for (auto& ch : filters) for (auto& s : ch) s.reset();
@@ -221,7 +259,8 @@ namespace Synth
         }
 
         // Start (or restart) a note. 'fromPitch' is where the pitch glides from (the note itself = no glide).
-        void start (int newNote, float vel, bool retrigger, float fromPitch, uint32_t newAge, uint32_t seed)
+        void start (int newNote, float vel, bool retrigger, float fromPitch, uint32_t newAge, uint32_t seed,
+                    const Sampler::SampleSet::Ptr& samples = {})
         {
             if (! isActive() || killing)
             {
@@ -251,6 +290,11 @@ namespace Synth
             {
                 ampEnv.noteOn();
                 filterEnv.noteOn();
+                // the sampler starts again, with the sample for this key and velocity
+                sampleSet = samples;
+                zone = samples != nullptr ? samples->find (newNote, juce::jlimit (0, 127, juce::roundToInt (vel * 127.0f))) : nullptr;
+                smpStarted = false;
+                smpDone = zone == nullptr;
             }
         }
 
@@ -334,6 +378,9 @@ namespace Synth
                     phase[(size_t) o][(size_t) u] = ph;
                 }
             }
+            if (tp.smp.on && zone != nullptr && ! smpDone)
+                renderSample (bufL, bufR, n, tp, pitch + tp.pitchMod);
+
             if (tp.subLevel > 0.0f || tp.noiseLevel > 0.0f)
             {
                 for (int i = 0; i < n; ++i)
@@ -395,6 +442,77 @@ namespace Synth
         }
 
     private:
+        // Adds n samples of the sampler into the voice's buffers (before the filter, like the oscillators)
+        void renderSample (float* bufL, float* bufR, int n, const TickParams& tp, float playPitch)
+        {
+            const auto& z = *zone;
+            const int len = z.audio.getNumSamples();
+            const float* d0 = z.audio.getReadPointer (0);
+            const float* d1 = z.audio.getReadPointer (z.audio.getNumChannels() > 1 ? 1 : 0);
+            const double sr = tp.sampleRate;
+            const auto& st = tp.smp;
+
+            if (! smpStarted)
+            {
+                smpPos = juce::jlimit (0.0, (double) (len - 2), (double) st.start * (len - 1));
+                smpDir = 1;
+                smpFadeIn = smpPos > 0.0 ? 0.0f : 1.0f;   // starting mid-sample: a 2 ms fade-in so it does not click
+                smpStarted = true;
+            }
+
+            const int root = z.root >= 0 ? z.root : st.defaultRoot;
+            const float semis = (st.keyTrack ? playPitch : (float) root + (playPitch - pitch)) + st.tune - (float) root;
+            const double ratio = juce::jlimit (0.0, 64.0, std::exp2 ((double) semis / 12.0) * z.sampleRate / sr);
+
+            auto mode = st.loop;
+            const double ls = juce::jlimit (0.0, (double) (len - 1), (double) st.loopStart * (len - 1));
+            const double le = juce::jlimit (0.0, (double) (len - 1), (double) st.loopEnd * (len - 1));
+            if (le - ls < 32.0) mode = LoopMode::off;   // a loop too short to make sense plays as no loop
+            const double loopLen = le - ls;
+            const double xf = mode == LoopMode::forward ? juce::jmin ((double) st.crossfade * loopLen, ls, loopLen * 0.5) : 0.0;
+            const float fadeInStep = (float) (1.0 / (0.002 * sr));
+            const double endFade = 0.002 * sr * ratio;   // the last 2 ms of an unlooped sample fade out (no click at the end)
+
+            for (int i = 0; i < n; ++i)
+            {
+                float l = hermite (d0, len, smpPos), r = hermite (d1, len, smpPos);
+                if (xf > 1.0 && smpPos > le - xf)   // forward loop: blend into the audio before the loop start
+                {
+                    const float t = (float) ((smpPos - (le - xf)) / xf);
+                    const double q = smpPos - loopLen;
+                    const float a = std::sqrt (1.0f - t), b = std::sqrt (t);   // equal power
+                    l = l * a + hermite (d0, len, q) * b;
+                    r = r * a + hermite (d1, len, q) * b;
+                }
+                float g = st.level;
+                if (smpFadeIn < 1.0f) { g *= smpFadeIn; smpFadeIn = juce::jmin (1.0f, smpFadeIn + fadeInStep); }
+                if (mode == LoopMode::off)
+                {
+                    const double left = (double) (len - 1) - smpPos;
+                    if (left < endFade) g *= (float) juce::jmax (0.0, left / endFade);
+                }
+                bufL[i] += l * g;
+                bufR[i] += r * g;
+
+                smpPos += ratio * smpDir;
+                if (mode == LoopMode::forward)
+                {
+                    while (smpPos >= le) smpPos -= loopLen;
+                }
+                else if (mode == LoopMode::pingPong)
+                {
+                    if (smpDir > 0 && smpPos >= le) { smpPos = 2.0 * le - smpPos; smpDir = -1; }
+                    else if (smpDir < 0 && smpPos <= ls) { smpPos = 2.0 * ls - smpPos; smpDir = 1; }
+                    smpPos = juce::jlimit (ls, le, smpPos);
+                }
+                else if (smpPos >= (double) (len - 1))
+                {
+                    smpDone = true;   // played to the end
+                    break;
+                }
+            }
+        }
+
         inline float nextRandom01()
         {
             noise ^= noise << 13; noise ^= noise >> 17; noise ^= noise << 5;   // xorshift32
@@ -410,5 +528,13 @@ namespace Synth
         float subPhase = 0.0f;
         std::array<std::array<Svf, 2>, 2> filters {};   // [channel][stage]
         uint32_t noise = 0x12345678u;
+
+        // sampler
+        Sampler::SampleSet::Ptr sampleSet;
+        const Sampler::Zone* zone = nullptr;
+        double smpPos = 0.0;
+        int smpDir = 1;
+        float smpFadeIn = 1.0f;
+        bool smpStarted = false, smpDone = true;
     };
 }
