@@ -24,7 +24,9 @@ jobs:
       - name: Check the plugin name
         shell: bash
         run: |
-          grep -q '"Name": "#07654"' build/Synth07654_artefacts/Release/VST3/07654.vst3/Contents/Resources/moduleinfo.json
+          info=build/Synth07654_artefacts/Release/VST3/07654.vst3/Contents/Resources/moduleinfo.json
+          grep '"Name"' "$info" || find build/Synth07654_artefacts/Release/VST3 -maxdepth 4
+          grep -q '"Name": "#07654"' "$info"
 
       - name: Upload VST3
         uses: actions/upload-artifact@v4
@@ -46,7 +48,9 @@ jobs:
 
       - name: Check the plugin name
         run: |
-          grep -q '"Name": "#07654"' build/Synth07654_artefacts/Release/VST3/07654.vst3/Contents/Resources/moduleinfo.json
+          info=build/Synth07654_artefacts/Release/VST3/07654.vst3/Contents/Resources/moduleinfo.json
+          grep '"Name"' "$info" || find build/Synth07654_artefacts/Release/VST3 -maxdepth 4
+          grep -q '"Name": "#07654"' "$info"
 
       - name: Zip VST3 (keeps the bundle intact)
         run: cd build/Synth07654_artefacts/Release/VST3 && ditto -c -k --keepParent "07654.vst3" 07654-macOS.zip
