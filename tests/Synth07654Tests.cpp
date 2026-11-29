@@ -959,11 +959,72 @@ namespace
     }
 }
 
+// SYNTH_RENDER=<folder>: plays every preset (a chord, then a phrase at soft and hard velocities) into
+// <folder>/<category> - <name>.wav and prints how loud each one is, for listening and balancing levels.
+void renderPresets (const juce::File& folder)
+{
+    section ("Rendering every preset to " + folder.getFullPathName());
+    folder.createDirectory();
+    const double sr = 48000.0;
+    std::vector<Note> phrase = { { 48, 0.7f, 0.0, 2.0 }, { 52, 0.7f, 0.0, 2.0 }, { 55, 0.7f, 0.0, 2.0 }, { 60, 0.7f, 0.0, 2.0 } };
+    const int melody[] = { 60, 64, 67, 72, 76, 72, 67, 64 };
+    for (int i = 0; i < 8; ++i)
+        phrase.push_back ({ melody[i], i % 2 == 0 ? 0.45f : 0.95f, 2.3 + 0.3 * i, 2.3 + 0.3 * i + 0.27 });
+    for (int i = 0; i < Presets::numPresets; ++i)
+    {
+        auto p = makeProcessor (2, sr, 512);
+        Presets::apply (p->apvts, i);
+        juce::AudioBuffer<float> all (2, (int) (6.0 * sr));
+        juce::AudioBuffer<float> buf (2, 512);
+        juce::MidiBuffer midi;
+        double sumSq = 0.0; long long count = 0; float peak = 0.0f;
+        for (int pos = 0; pos < all.getNumSamples(); pos += 512)
+        {
+            const int n = juce::jmin (512, all.getNumSamples() - pos);
+            buf.setSize (2, n, false, false, true);
+            buf.clear();
+            midi.clear();
+            for (const auto& nt : phrase)
+            {
+                const int on = (int) (nt.on * sr), off = (int) (nt.off * sr);
+                if (on >= pos && on < pos + n)   midi.addEvent (juce::MidiMessage::noteOn (1, nt.key, nt.velocity), on - pos);
+                if (off >= pos && off < pos + n) midi.addEvent (juce::MidiMessage::noteOff (1, nt.key), off - pos);
+            }
+            p->processBlock (buf, midi);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                all.copyFrom (ch, pos, buf, ch, 0, n);
+                for (int k = 0; k < n; ++k)
+                {
+                    const float v = buf.getSample (ch, k);
+                    peak = juce::jmax (peak, std::abs (v));
+                    if (pos + k < (int) (2.0 * sr)) { sumSq += (double) v * v; ++count; }   // loudness of the chord
+                }
+            }
+        }
+        const double rmsDb = juce::Decibels::gainToDecibels (std::sqrt (sumSq / (double) juce::jmax (1LL, count)), -120.0);
+        const juce::String name = juce::String (Presets::categoryNames[Presets::categoryOf (i)]) + " - " + Presets::nameOf (i);
+        std::cout << "  " << name.paddedRight (' ', 40) << " chord " << juce::String (rmsDb, 1) << " dBFS rms, peak "
+                  << juce::String (juce::Decibels::gainToDecibels (peak, -120.0f), 1) << " dBFS" << std::endl;
+        auto f = folder.getChildFile (juce::File::createLegalFileName (name) + ".wav");
+        f.deleteFile();
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), sr, 2, 24, {}, 0));
+        if (w != nullptr) w->writeFromAudioSampleBuffer (all, 0, all.getNumSamples());
+    }
+}
+
 int main (int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI gui;
 
     const bool quick = juce::SystemStats::getEnvironmentVariable ("SYNTH_QUICK", {}).isNotEmpty();
+
+    if (const auto renderTo = juce::SystemStats::getEnvironmentVariable ("SYNTH_RENDER", {}); renderTo.isNotEmpty())
+    {
+        renderPresets (juce::File::getCurrentWorkingDirectory().getChildFile (renderTo));
+        return 0;
+    }
 
     testParameters();
     if (! quick)

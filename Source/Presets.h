@@ -9,8 +9,8 @@ namespace Presets
     struct Value  { const char* id; float number; const char* choice; };   // choice != nullptr: a choice, by name
     struct Preset { const char* name; int category; const Value* values; int numValues; };
 
-    constexpr int numCategories = 7;
-    inline const char* const categoryNames[numCategories] = { "INIT", "BASS", "LEAD", "PAD", "KEYS", "PLUCK", "FX" };
+    constexpr int numCategories = 9;
+    inline const char* const categoryNames[numCategories] = { "INIT", "BASS", "LEAD", "PAD", "KEYS", "PIANO", "PIPE ORGAN", "PLUCK", "FX" };
 
     inline const Value v0[] =   // INIT / Init
     {
@@ -271,14 +271,232 @@ namespace Presets
         { "amp_decay", 1.0f, nullptr }, { "amp_sustain", 0.7f, nullptr }, { "amp_release", 0.5f, nullptr },
         { "lfo_pitch", 0.03f, nullptr }, { "lfo_rate", 0.5f, nullptr }
     };
-    inline const Value v33[] =   // PLUCK / Pluck
+    inline const Value v33[] =   // PIANO / Concert Grand
+    {
+        { "osc1_level", 0.55f, nullptr }, { "osc2_wave", 0.0f, "Triangle" }, { "osc2_fine", 2.0f, nullptr },
+        { "osc2_level", 0.6f, nullptr }, { "uni_voices", 2.0f, nullptr }, { "uni_detune", 0.03f, nullptr },
+        { "uni_spread", 0.5f, nullptr }, { "flt_cutoff", 900.0f, nullptr }, { "flt_res", 0.05f, nullptr },
+        { "flt_env", 0.45f, nullptr }, { "flt_key", 0.8f, nullptr }, { "flt_vel", 0.65f, nullptr },
+        { "fenv_attack", 0.001f, nullptr }, { "fenv_decay", 1.6f, nullptr }, { "fenv_sustain", 0.05f, nullptr },
+        { "fenv_release", 0.5f, nullptr }, { "amp_attack", 0.001f, nullptr }, { "amp_decay", 5.5f, nullptr },
+        { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.45f, nullptr }, { "amp_vel", 0.7f, nullptr },
+        { "eq9_gain", 2.0f, nullptr }
+    };
+    inline const Value v34[] =   // PIANO / Bright Studio Grand
+    {
+        { "osc1_level", 0.6f, nullptr }, { "osc2_wave", 0.0f, "Triangle" }, { "osc2_fine", 3.0f, nullptr },
+        { "osc2_level", 0.5f, nullptr }, { "uni_voices", 2.0f, nullptr }, { "uni_detune", 0.04f, nullptr },
+        { "uni_spread", 0.6f, nullptr }, { "flt_cutoff", 1600.0f, nullptr }, { "flt_res", 0.08f, nullptr },
+        { "flt_env", 0.4f, nullptr }, { "flt_key", 0.8f, nullptr }, { "flt_vel", 0.6f, nullptr },
+        { "fenv_attack", 0.001f, nullptr }, { "fenv_decay", 1.2f, nullptr }, { "fenv_sustain", 0.08f, nullptr },
+        { "fenv_release", 0.4f, nullptr }, { "amp_attack", 0.001f, nullptr }, { "amp_decay", 4.5f, nullptr },
+        { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.4f, nullptr }, { "amp_vel", 0.65f, nullptr },
+        { "eq8_gain", 2.0f, nullptr }
+    };
+    inline const Value v35[] =   // PIANO / Upright
+    {
+        { "osc1_level", 0.5f, nullptr }, { "osc2_fine", 5.0f, nullptr }, { "osc2_level", 0.4f, nullptr },
+        { "flt_cutoff", 700.0f, nullptr }, { "flt_res", 0.1f, nullptr }, { "flt_env", 0.4f, nullptr },
+        { "flt_key", 0.8f, nullptr }, { "flt_vel", 0.6f, nullptr }, { "fenv_attack", 0.001f, nullptr },
+        { "fenv_decay", 0.9f, nullptr }, { "fenv_sustain", 0.05f, nullptr }, { "fenv_release", 0.3f, nullptr },
+        { "amp_attack", 0.001f, nullptr }, { "amp_decay", 3.5f, nullptr }, { "amp_sustain", 0.0f, nullptr },
+        { "amp_release", 0.35f, nullptr }, { "amp_vel", 0.7f, nullptr }, { "eq3_gain", 2.0f, nullptr },
+        { "eq10_gain", -2.0f, nullptr }
+    };
+    inline const Value v36[] =   // PIANO / Honky-Tonk
+    {
+        { "master_volume", -8.0f, nullptr }, { "osc1_fine", -14.0f, nullptr }, { "osc2_fine", 14.0f, nullptr },
+        { "osc2_level", 0.7f, nullptr }, { "flt_cutoff", 1200.0f, nullptr }, { "flt_res", 0.05f, nullptr },
+        { "flt_env", 0.35f, nullptr }, { "flt_key", 0.7f, nullptr }, { "flt_vel", 0.5f, nullptr },
+        { "fenv_attack", 0.001f, nullptr }, { "fenv_decay", 0.8f, nullptr }, { "fenv_sustain", 0.1f, nullptr },
+        { "fenv_release", 0.3f, nullptr }, { "amp_attack", 0.001f, nullptr }, { "amp_decay", 3.0f, nullptr },
+        { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.3f, nullptr }, { "amp_vel", 0.6f, nullptr },
+        { "eq6_gain", 2.0f, nullptr }
+    };
+    inline const Value v37[] =   // PIANO / Electric Grand
+    {
+        { "master_volume", 0.0f, nullptr }, { "osc1_level", 0.5f, nullptr }, { "osc2_wave", 0.0f, "Square" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 4.0f, nullptr }, { "osc2_level", 0.2f, nullptr },
+        { "uni_voices", 2.0f, nullptr }, { "uni_detune", 0.08f, nullptr }, { "uni_spread", 0.7f, nullptr },
+        { "flt_cutoff", 1500.0f, nullptr }, { "flt_res", 0.15f, nullptr }, { "flt_env", 0.35f, nullptr },
+        { "flt_key", 0.7f, nullptr }, { "flt_vel", 0.6f, nullptr }, { "fenv_attack", 0.001f, nullptr },
+        { "fenv_decay", 0.6f, nullptr }, { "fenv_sustain", 0.1f, nullptr }, { "fenv_release", 0.3f, nullptr },
+        { "amp_attack", 0.001f, nullptr }, { "amp_decay", 3.0f, nullptr }, { "amp_sustain", 0.0f, nullptr },
+        { "amp_release", 0.3f, nullptr }, { "amp_vel", 0.65f, nullptr }, { "eq7_gain", 3.0f, nullptr }
+    };
+    inline const Value v38[] =   // PIANO / Tine Electric Piano
+    {
+        { "master_volume", -3.0f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc1_level", 0.9f, nullptr },
+        { "osc2_wave", 0.0f, "Triangle" }, { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.35f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 600.0f, nullptr },
+        { "flt_res", 0.2f, nullptr }, { "flt_drive", 0.15f, nullptr }, { "flt_env", 0.5f, nullptr },
+        { "flt_key", 0.6f, nullptr }, { "flt_vel", 0.8f, nullptr }, { "fenv_attack", 0.001f, nullptr },
+        { "fenv_decay", 0.35f, nullptr }, { "fenv_sustain", 0.15f, nullptr }, { "fenv_release", 0.3f, nullptr },
+        { "amp_attack", 0.001f, nullptr }, { "amp_decay", 4.0f, nullptr }, { "amp_sustain", 0.15f, nullptr },
+        { "amp_release", 0.35f, nullptr }, { "amp_vel", 0.75f, nullptr }, { "lfo_amp", 0.25f, nullptr },
+        { "lfo_rate", 4.2f, nullptr }
+    };
+    inline const Value v39[] =   // PIANO / Reed Electric Piano
+    {
+        { "master_volume", 0.0f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.42f, nullptr },
+        { "osc1_level", 0.5f, nullptr }, { "osc2_fine", 3.0f, nullptr }, { "osc2_level", 0.35f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 700.0f, nullptr }, { "flt_res", 0.15f, nullptr },
+        { "flt_drive", 0.35f, nullptr }, { "flt_env", 0.45f, nullptr }, { "flt_key", 0.6f, nullptr },
+        { "flt_vel", 0.8f, nullptr }, { "fenv_attack", 0.001f, nullptr }, { "fenv_decay", 0.5f, nullptr },
+        { "fenv_sustain", 0.2f, nullptr }, { "fenv_release", 0.25f, nullptr }, { "amp_attack", 0.001f, nullptr },
+        { "amp_decay", 2.5f, nullptr }, { "amp_sustain", 0.25f, nullptr }, { "amp_release", 0.2f, nullptr },
+        { "amp_vel", 0.7f, nullptr }, { "lfo_amp", 0.12f, nullptr }, { "lfo_rate", 5.5f, nullptr }
+    };
+    inline const Value v40[] =   // PIANO / House Piano
+    {
+        { "master_volume", -1.0f, nullptr }, { "osc1_level", 0.6f, nullptr }, { "osc2_wave", 0.0f, "Square" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_pw", 0.3f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.35f, nullptr }, { "uni_voices", 2.0f, nullptr }, { "uni_detune", 0.1f, nullptr },
+        { "uni_spread", 0.6f, nullptr }, { "flt_cutoff", 1800.0f, nullptr }, { "flt_res", 0.1f, nullptr },
+        { "flt_env", 0.45f, nullptr }, { "flt_key", 0.6f, nullptr }, { "flt_vel", 0.5f, nullptr },
+        { "fenv_attack", 0.001f, nullptr }, { "fenv_decay", 0.35f, nullptr }, { "fenv_sustain", 0.15f, nullptr },
+        { "fenv_release", 0.25f, nullptr }, { "amp_attack", 0.001f, nullptr }, { "amp_decay", 1.2f, nullptr },
+        { "amp_sustain", 0.2f, nullptr }, { "amp_release", 0.25f, nullptr }, { "amp_vel", 0.5f, nullptr },
+        { "eq8_gain", 3.0f, nullptr }, { "eq2_gain", -2.0f, nullptr }
+    };
+    inline const Value v41[] =   // PIANO / Felt Piano
+    {
+        { "osc1_wave", 0.0f, "Triangle" }, { "osc1_level", 0.9f, nullptr }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.2f, nullptr },
+        { "noise_level", 0.02f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 900.0f, nullptr },
+        { "flt_env", 0.2f, nullptr }, { "flt_key", 0.7f, nullptr }, { "flt_vel", 0.5f, nullptr },
+        { "fenv_attack", 0.002f, nullptr }, { "fenv_decay", 1.0f, nullptr }, { "fenv_sustain", 0.1f, nullptr },
+        { "fenv_release", 0.5f, nullptr }, { "amp_attack", 0.006f, nullptr }, { "amp_decay", 4.0f, nullptr },
+        { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.6f, nullptr }, { "amp_vel", 0.6f, nullptr },
+        { "eq9_gain", -3.0f, nullptr }, { "eq10_gain", -4.0f, nullptr }
+    };
+    inline const Value v42[] =   // PIANO / Lo-Fi Piano
+    {
+        { "osc1_wave", 0.0f, "Triangle" }, { "osc2_fine", 6.0f, nullptr }, { "osc2_level", 0.25f, nullptr },
+        { "noise_level", 0.04f, nullptr }, { "flt_cutoff", 1100.0f, nullptr }, { "flt_env", 0.3f, nullptr },
+        { "flt_key", 0.7f, nullptr }, { "flt_vel", 0.5f, nullptr }, { "fenv_attack", 0.001f, nullptr },
+        { "fenv_decay", 0.7f, nullptr }, { "fenv_sustain", 0.1f, nullptr }, { "fenv_release", 0.3f, nullptr },
+        { "amp_attack", 0.001f, nullptr }, { "amp_decay", 2.5f, nullptr }, { "amp_sustain", 0.1f, nullptr },
+        { "amp_release", 0.4f, nullptr }, { "amp_vel", 0.6f, nullptr }, { "lfo_wave", 0.0f, "Triangle" },
+        { "lfo_pitch", 0.07f, nullptr }, { "lfo_rate", 0.7f, nullptr }, { "eq3_gain", 2.0f, nullptr },
+        { "eq10_freq", 9000.0f, nullptr }, { "eq10_gain", -8.0f, nullptr }
+    };
+    inline const Value v43[] =   // PIPE ORGAN / Principal 8'
+    {
+        { "osc1_wave", 0.0f, "Triangle" }, { "osc1_level", 0.7f, nullptr }, { "osc2_wave", 0.0f, "Square" },
+        { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.15f, nullptr }, { "noise_level", 0.03f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 2200.0f, nullptr }, { "flt_env", 0.15f, nullptr },
+        { "flt_key", 1.0f, nullptr }, { "flt_vel", 0.0f, nullptr }, { "fenv_attack", 0.001f, nullptr },
+        { "fenv_decay", 0.08f, nullptr }, { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 0.2f, nullptr },
+        { "amp_attack", 0.04f, nullptr }, { "amp_decay", 0.1f, nullptr }, { "amp_sustain", 1.0f, nullptr },
+        { "amp_release", 0.35f, nullptr }, { "amp_vel", 0.0f, nullptr }
+    };
+    inline const Value v44[] =   // PIPE ORGAN / Flute 8'
+    {
+        { "master_volume", -8.0f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc1_level", 0.8f, nullptr },
+        { "osc2_wave", 0.0f, "Triangle" }, { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.12f, nullptr }, { "noise_level", 0.05f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 2500.0f, nullptr }, { "flt_env", 0.2f, nullptr }, { "flt_key", 1.0f, nullptr },
+        { "flt_vel", 0.0f, nullptr }, { "fenv_attack", 0.001f, nullptr }, { "fenv_decay", 0.06f, nullptr },
+        { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 0.2f, nullptr }, { "amp_attack", 0.06f, nullptr },
+        { "amp_decay", 0.1f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 0.3f, nullptr },
+        { "amp_vel", 0.0f, nullptr }
+    };
+    inline const Value v45[] =   // PIPE ORGAN / Bourdon 16'
+    {
+        { "master_volume", -8.0f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc1_octave", -1.0f, nullptr },
+        { "osc1_level", 0.8f, nullptr }, { "osc2_wave", 0.0f, "Triangle" }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.3f, nullptr }, { "noise_level", 0.02f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 1500.0f, nullptr }, { "flt_env", 0.1f, nullptr }, { "flt_key", 1.0f, nullptr },
+        { "flt_vel", 0.0f, nullptr }, { "fenv_attack", 0.001f, nullptr }, { "fenv_decay", 0.1f, nullptr },
+        { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 0.2f, nullptr }, { "amp_attack", 0.08f, nullptr },
+        { "amp_decay", 0.1f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 0.4f, nullptr },
+        { "amp_vel", 0.0f, nullptr }
+    };
+    inline const Value v46[] =   // PIPE ORGAN / Diapason Chorus
+    {
+        { "master_volume", -8.0f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc1_level", 0.6f, nullptr },
+        { "osc2_wave", 0.0f, "Triangle" }, { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.4f, nullptr }, { "sub_level", 0.2f, nullptr }, { "uni_voices", 2.0f, nullptr },
+        { "uni_detune", 0.02f, nullptr }, { "uni_spread", 0.6f, nullptr }, { "noise_level", 0.02f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 3000.0f, nullptr }, { "flt_env", 0.12f, nullptr },
+        { "flt_key", 1.0f, nullptr }, { "flt_vel", 0.0f, nullptr }, { "fenv_attack", 0.001f, nullptr },
+        { "fenv_decay", 0.08f, nullptr }, { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 0.2f, nullptr },
+        { "amp_attack", 0.05f, nullptr }, { "amp_decay", 0.1f, nullptr }, { "amp_sustain", 1.0f, nullptr },
+        { "amp_release", 0.45f, nullptr }, { "amp_vel", 0.0f, nullptr }
+    };
+    inline const Value v47[] =   // PIPE ORGAN / Full Plenum
+    {
+        { "osc1_level", 0.5f, nullptr }, { "osc2_wave", 0.0f, "Square" }, { "osc2_octave", 1.0f, nullptr },
+        { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.35f, nullptr }, { "sub_level", 0.35f, nullptr },
+        { "uni_voices", 3.0f, nullptr }, { "uni_detune", 0.04f, nullptr }, { "uni_spread", 0.8f, nullptr },
+        { "flt_cutoff", 3500.0f, nullptr }, { "flt_env", 0.1f, nullptr }, { "flt_key", 1.0f, nullptr },
+        { "flt_vel", 0.0f, nullptr }, { "fenv_attack", 0.001f, nullptr }, { "fenv_decay", 0.1f, nullptr },
+        { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 0.2f, nullptr }, { "amp_attack", 0.05f, nullptr },
+        { "amp_decay", 0.1f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 0.6f, nullptr },
+        { "amp_vel", 0.0f, nullptr }, { "eq1_gain", 3.0f, nullptr }, { "eq9_gain", 2.0f, nullptr }
+    };
+    inline const Value v48[] =   // PIPE ORGAN / Mixture
+    {
+        { "master_volume", -8.0f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_level", 0.5f, nullptr },
+        { "osc2_wave", 0.0f, "Triangle" }, { "osc2_octave", 1.0f, nullptr }, { "osc2_semi", 7.0f, nullptr },
+        { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.35f, nullptr }, { "uni_voices", 2.0f, nullptr },
+        { "uni_detune", 0.03f, nullptr }, { "uni_spread", 0.7f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 5000.0f, nullptr }, { "flt_env", 0.1f, nullptr }, { "flt_key", 1.0f, nullptr },
+        { "flt_vel", 0.0f, nullptr }, { "fenv_attack", 0.001f, nullptr }, { "fenv_decay", 0.06f, nullptr },
+        { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 0.2f, nullptr }, { "amp_attack", 0.04f, nullptr },
+        { "amp_decay", 0.1f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 0.5f, nullptr },
+        { "amp_vel", 0.0f, nullptr }, { "eq8_gain", 2.0f, nullptr }
+    };
+    inline const Value v49[] =   // PIPE ORGAN / Trumpet 8'
+    {
+        { "osc1_level", 0.7f, nullptr }, { "osc2_fine", 3.0f, nullptr }, { "osc2_level", 0.4f, nullptr },
+        { "flt_cutoff", 1400.0f, nullptr }, { "flt_res", 0.2f, nullptr }, { "flt_drive", 0.15f, nullptr },
+        { "flt_env", 0.25f, nullptr }, { "flt_key", 1.0f, nullptr }, { "flt_vel", 0.0f, nullptr },
+        { "fenv_attack", 0.02f, nullptr }, { "fenv_decay", 0.15f, nullptr }, { "fenv_sustain", 0.6f, nullptr },
+        { "fenv_release", 0.2f, nullptr }, { "amp_attack", 0.05f, nullptr }, { "amp_decay", 0.1f, nullptr },
+        { "amp_sustain", 1.0f, nullptr }, { "amp_release", 0.35f, nullptr }, { "amp_vel", 0.0f, nullptr }
+    };
+    inline const Value v50[] =   // PIPE ORGAN / Vox Humana
+    {
+        { "master_volume", 2.0f, nullptr }, { "osc1_level", 0.5f, nullptr }, { "osc2_wave", 0.0f, "Square" },
+        { "osc2_pw", 0.3f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.3f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 900.0f, nullptr }, { "flt_res", 0.3f, nullptr },
+        { "flt_env", 0.0f, nullptr }, { "flt_key", 1.0f, nullptr }, { "flt_vel", 0.0f, nullptr },
+        { "amp_attack", 0.08f, nullptr }, { "amp_decay", 0.1f, nullptr }, { "amp_sustain", 1.0f, nullptr },
+        { "amp_release", 0.4f, nullptr }, { "amp_vel", 0.0f, nullptr }, { "lfo_amp", 0.25f, nullptr },
+        { "lfo_pitch", 0.03f, nullptr }, { "lfo_rate", 6.5f, nullptr }
+    };
+    inline const Value v51[] =   // PIPE ORGAN / Cathedral Tutti
+    {
+        { "master_volume", -8.0f, nullptr }, { "osc1_level", 0.5f, nullptr }, { "osc2_octave", 1.0f, nullptr },
+        { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.35f, nullptr }, { "sub_level", 0.5f, nullptr },
+        { "uni_voices", 4.0f, nullptr }, { "uni_detune", 0.05f, nullptr }, { "uni_spread", 1.0f, nullptr },
+        { "flt_cutoff", 4500.0f, nullptr }, { "flt_env", 0.08f, nullptr }, { "flt_key", 1.0f, nullptr },
+        { "flt_vel", 0.0f, nullptr }, { "fenv_attack", 0.001f, nullptr }, { "fenv_decay", 0.12f, nullptr },
+        { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 0.3f, nullptr }, { "amp_attack", 0.08f, nullptr },
+        { "amp_decay", 0.1f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 1.2f, nullptr },
+        { "amp_vel", 0.0f, nullptr }, { "eq1_freq", 50.0f, nullptr }, { "eq1_gain", 4.0f, nullptr },
+        { "eq10_gain", 2.0f, nullptr }
+    };
+    inline const Value v52[] =   // PIPE ORGAN / Voix Celeste
+    {
+        { "master_volume", -8.0f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc1_level", 0.7f, nullptr },
+        { "osc2_wave", 0.0f, "Triangle" }, { "osc2_fine", 6.0f, nullptr }, { "osc2_level", 0.7f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 2500.0f, nullptr }, { "flt_env", 0.08f, nullptr },
+        { "flt_key", 1.0f, nullptr }, { "flt_vel", 0.0f, nullptr }, { "fenv_attack", 0.001f, nullptr },
+        { "fenv_decay", 0.08f, nullptr }, { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 0.2f, nullptr },
+        { "amp_attack", 0.1f, nullptr }, { "amp_decay", 0.1f, nullptr }, { "amp_sustain", 1.0f, nullptr },
+        { "amp_release", 0.5f, nullptr }, { "amp_vel", 0.0f, nullptr }
+    };
+    inline const Value v53[] =   // PLUCK / Pluck
     {
         { "osc2_fine", 8.0f, nullptr }, { "osc2_level", 0.6f, nullptr }, { "flt_cutoff", 400.0f, nullptr },
         { "flt_res", 0.25f, nullptr }, { "flt_env", 0.6f, nullptr }, { "fenv_decay", 0.25f, nullptr },
         { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 0.2f, nullptr }, { "amp_decay", 0.5f, nullptr },
         { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.3f, nullptr }
     };
-    inline const Value v34[] =   // PLUCK / Harp
+    inline const Value v54[] =   // PLUCK / Harp
     {
         { "osc1_wave", 0.0f, "Triangle" }, { "osc2_wave", 0.0f, "Sine" }, { "osc2_octave", 1.0f, nullptr },
         { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.3f, nullptr }, { "flt_type", 0.0f, "LP 12" },
@@ -286,21 +504,21 @@ namespace Presets
         { "fenv_sustain", 0.0f, nullptr }, { "amp_decay", 1.8f, nullptr }, { "amp_sustain", 0.0f, nullptr },
         { "amp_release", 1.2f, nullptr }
     };
-    inline const Value v35[] =   // PLUCK / Marimba
+    inline const Value v55[] =   // PLUCK / Marimba
     {
         { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Triangle" }, { "osc2_octave", 2.0f, nullptr },
         { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.15f, nullptr }, { "flt_type", 0.0f, "LP 12" },
         { "flt_cutoff", 4000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_decay", 0.45f, nullptr },
         { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.3f, nullptr }
     };
-    inline const Value v36[] =   // PLUCK / Stab
+    inline const Value v56[] =   // PLUCK / Stab
     {
         { "uni_voices", 5.0f, nullptr }, { "uni_detune", 0.4f, nullptr }, { "uni_spread", 0.8f, nullptr },
         { "flt_cutoff", 1200.0f, nullptr }, { "flt_res", 0.2f, nullptr }, { "flt_env", 0.4f, nullptr },
         { "fenv_decay", 0.18f, nullptr }, { "fenv_sustain", 0.0f, nullptr }, { "amp_decay", 0.25f, nullptr },
         { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.15f, nullptr }
     };
-    inline const Value v37[] =   // PLUCK / Kalimba
+    inline const Value v57[] =   // PLUCK / Kalimba
     {
         { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Square" }, { "osc2_octave", 2.0f, nullptr },
         { "osc2_pw", 0.1f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.08f, nullptr },
@@ -308,34 +526,34 @@ namespace Presets
         { "fenv_decay", 0.05f, nullptr }, { "fenv_sustain", 0.0f, nullptr }, { "amp_decay", 0.9f, nullptr },
         { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.5f, nullptr }
     };
-    inline const Value v38[] =   // PLUCK / Arp Blip
+    inline const Value v58[] =   // PLUCK / Arp Blip
     {
         { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.3f, nullptr }, { "osc2_on", 0.0f, nullptr },
         { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 800.0f, nullptr }, { "flt_res", 0.6f, nullptr },
         { "flt_env", 0.5f, nullptr }, { "fenv_decay", 0.09f, nullptr }, { "fenv_sustain", 0.0f, nullptr },
         { "amp_decay", 0.15f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.08f, nullptr }
     };
-    inline const Value v39[] =   // PLUCK / Nylon
+    inline const Value v59[] =   // PLUCK / Nylon
     {
         { "osc2_wave", 0.0f, "Triangle" }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.6f, nullptr },
         { "flt_cutoff", 600.0f, nullptr }, { "flt_res", 0.1f, nullptr }, { "flt_env", 0.5f, nullptr },
         { "flt_key", 0.7f, nullptr }, { "fenv_decay", 0.3f, nullptr }, { "fenv_sustain", 0.0f, nullptr },
         { "amp_decay", 1.5f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.4f, nullptr }
     };
-    inline const Value v40[] =   // PLUCK / Water Drop
+    inline const Value v60[] =   // PLUCK / Water Drop
     {
         { "osc1_wave", 0.0f, "Triangle" }, { "osc1_octave", 1.0f, nullptr }, { "osc2_on", 0.0f, nullptr },
         { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 3000.0f, nullptr }, { "flt_res", 0.8f, nullptr },
         { "flt_env", 0.6f, nullptr }, { "fenv_decay", 0.07f, nullptr }, { "fenv_sustain", 0.0f, nullptr },
         { "amp_decay", 0.3f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.2f, nullptr }
     };
-    inline const Value v41[] =   // FX / Siren
+    inline const Value v61[] =   // FX / Siren
     {
         { "osc2_on", 0.0f, nullptr }, { "lfo_wave", 0.0f, "Triangle" }, { "lfo_pitch", 0.5f, nullptr },
         { "lfo_rate", 0.5f, nullptr }, { "flt_cutoff", 5000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
         { "voice_mode", 0.0f, "Mono" }
     };
-    inline const Value v42[] =   // FX / Wind
+    inline const Value v62[] =   // FX / Wind
     {
         { "osc1_on", 0.0f, nullptr }, { "osc2_on", 0.0f, nullptr }, { "noise_level", 0.9f, nullptr },
         { "flt_type", 0.0f, "BP 12" }, { "flt_cutoff", 800.0f, nullptr }, { "flt_res", 0.5f, nullptr },
@@ -343,20 +561,20 @@ namespace Presets
         { "lfo_rate", 0.12f, nullptr }, { "amp_attack", 1.5f, nullptr }, { "amp_sustain", 1.0f, nullptr },
         { "amp_release", 2.0f, nullptr }
     };
-    inline const Value v43[] =   // FX / Laser
+    inline const Value v63[] =   // FX / Laser
     {
         { "osc2_wave", 0.0f, "Square" }, { "osc2_fine", 0.0f, nullptr }, { "flt_cutoff", 200.0f, nullptr },
         { "flt_res", 0.85f, nullptr }, { "flt_env", 0.9f, nullptr }, { "fenv_attack", 0.001f, nullptr },
         { "fenv_decay", 0.3f, nullptr }, { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 0.2f, nullptr },
         { "amp_release", 0.2f, nullptr }
     };
-    inline const Value v44[] =   // FX / S&H Bleeps
+    inline const Value v64[] =   // FX / S&H Bleeps
     {
         { "osc1_wave", 0.0f, "Square" }, { "osc2_on", 0.0f, nullptr }, { "flt_type", 0.0f, "LP 12" },
         { "flt_cutoff", 1500.0f, nullptr }, { "flt_res", 0.7f, nullptr }, { "flt_env", 0.0f, nullptr },
         { "lfo_wave", 0.0f, "S&H" }, { "lfo_cutoff", 0.5f, nullptr }, { "lfo_rate", 8.0f, nullptr }
     };
-    inline const Value v45[] =   // FX / Riser
+    inline const Value v65[] =   // FX / Riser
     {
         { "uni_voices", 6.0f, nullptr }, { "uni_detune", 0.6f, nullptr }, { "uni_spread", 1.0f, nullptr },
         { "noise_level", 0.2f, nullptr }, { "flt_cutoff", 200.0f, nullptr }, { "flt_env", 0.9f, nullptr },
@@ -364,14 +582,14 @@ namespace Presets
         { "fenv_release", 1.0f, nullptr }, { "amp_attack", 4.0f, nullptr }, { "amp_sustain", 1.0f, nullptr },
         { "amp_release", 1.0f, nullptr }
     };
-    inline const Value v46[] =   // FX / Robot
+    inline const Value v66[] =   // FX / Robot
     {
         { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.1f, nullptr }, { "osc2_on", 0.0f, nullptr },
         { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 2000.0f, nullptr }, { "flt_res", 0.4f, nullptr },
         { "flt_env", 0.0f, nullptr }, { "lfo_wave", 0.0f, "Square" }, { "lfo_amp", 0.9f, nullptr },
         { "lfo_rate", 12.0f, nullptr }
     };
-    inline const Value v47[] =   // FX / Drone
+    inline const Value v67[] =   // FX / Drone
     {
         { "osc1_octave", -2.0f, nullptr }, { "osc2_octave", -1.0f, nullptr }, { "osc2_fine", 3.0f, nullptr },
         { "osc2_level", 0.7f, nullptr }, { "uni_voices", 3.0f, nullptr }, { "flt_cutoff", 300.0f, nullptr },
@@ -379,7 +597,7 @@ namespace Presets
         { "lfo_rate", 0.05f, nullptr }, { "amp_attack", 2.0f, nullptr }, { "amp_sustain", 1.0f, nullptr },
         { "amp_release", 5.0f, nullptr }, { "voice_mode", 0.0f, "Mono" }
     };
-    inline const Value v48[] =   // FX / Noise Hit
+    inline const Value v68[] =   // FX / Noise Hit
     {
         { "osc1_on", 0.0f, nullptr }, { "osc2_on", 0.0f, nullptr }, { "noise_level", 1.0f, nullptr },
         { "flt_type", 0.0f, "HP 12" }, { "flt_cutoff", 1200.0f, nullptr }, { "flt_res", 0.2f, nullptr },
@@ -387,7 +605,7 @@ namespace Presets
         { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.2f, nullptr }
     };
 
-    constexpr int numPresets = 49;
+    constexpr int numPresets = 69;
     inline const Preset presets[numPresets] =
     {
         { "Init", 0, v0, 1 },
@@ -423,21 +641,41 @@ namespace Presets
         { "Funky Keys", 4, v30, 12 },
         { "Toy Piano", 4, v31, 12 },
         { "Vintage Poly", 4, v32, 14 },
-        { "Pluck", 5, v33, 11 },
-        { "Harp", 5, v34, 13 },
-        { "Marimba", 5, v35, 11 },
-        { "Stab", 5, v36, 11 },
-        { "Kalimba", 5, v37, 14 },
-        { "Arp Blip", 5, v38, 12 },
-        { "Nylon", 5, v39, 12 },
-        { "Water Drop", 5, v40, 12 },
-        { "Siren", 6, v41, 7 },
-        { "Wind", 6, v42, 13 },
-        { "Laser", 6, v43, 10 },
-        { "S&H Bleeps", 6, v44, 9 },
-        { "Riser", 6, v45, 13 },
-        { "Robot", 6, v46, 10 },
-        { "Drone", 6, v47, 14 },
-        { "Noise Hit", 6, v48, 11 }
+        { "Concert Grand", 5, v33, 22 },
+        { "Bright Studio Grand", 5, v34, 22 },
+        { "Upright", 5, v35, 19 },
+        { "Honky-Tonk", 5, v36, 19 },
+        { "Electric Grand", 5, v37, 24 },
+        { "Tine Electric Piano", 5, v38, 25 },
+        { "Reed Electric Piano", 5, v39, 24 },
+        { "House Piano", 5, v40, 26 },
+        { "Felt Piano", 5, v41, 23 },
+        { "Lo-Fi Piano", 5, v42, 23 },
+        { "Principal 8'", 6, v43, 20 },
+        { "Flute 8'", 6, v44, 22 },
+        { "Bourdon 16'", 6, v45, 22 },
+        { "Diapason Chorus", 6, v46, 26 },
+        { "Full Plenum", 6, v47, 24 },
+        { "Mixture", 6, v48, 26 },
+        { "Trumpet 8'", 6, v49, 18 },
+        { "Vox Humana", 6, v50, 20 },
+        { "Cathedral Tutti", 6, v51, 25 },
+        { "Voix Celeste", 6, v52, 20 },
+        { "Pluck", 7, v53, 11 },
+        { "Harp", 7, v54, 13 },
+        { "Marimba", 7, v55, 11 },
+        { "Stab", 7, v56, 11 },
+        { "Kalimba", 7, v57, 14 },
+        { "Arp Blip", 7, v58, 12 },
+        { "Nylon", 7, v59, 12 },
+        { "Water Drop", 7, v60, 12 },
+        { "Siren", 8, v61, 7 },
+        { "Wind", 8, v62, 13 },
+        { "Laser", 8, v63, 10 },
+        { "S&H Bleeps", 8, v64, 9 },
+        { "Riser", 8, v65, 13 },
+        { "Robot", 8, v66, 10 },
+        { "Drone", 8, v67, 14 },
+        { "Noise Hit", 8, v68, 11 }
     };
 }
