@@ -4,6 +4,7 @@
 #include <vector>
 #include "Equalizer.h"
 #include "SynthVoice.h"
+#include "Distortion.h"
 
 // Choice lists, in parameter order. Presets refer to choices by these names (never by position),
 // so a new entry can be added at the end without changing any preset.
@@ -14,6 +15,7 @@ namespace Choices
     inline const juce::StringArray lfoWaves    { "Sine", "Triangle", "Saw", "Square", "S&H" };
     inline const juce::StringArray voiceModes  { "Poly", "Mono", "Legato" };
     inline const juce::StringArray loopModes   { "Off", "Forward", "Ping-Pong" };
+    inline const juce::StringArray driveTypes  { "Soft", "Hard", "Tube", "Fold" };
 }
 
 // MIDI note name, C4 = 60 (middle C)
@@ -108,7 +110,9 @@ private:
                        *masterVol = nullptr,
                        *smpOn = nullptr, *smpLevel = nullptr, *smpRoot = nullptr, *smpTune = nullptr, *smpFine = nullptr,
                        *smpStart = nullptr, *smpLoop = nullptr, *smpLoopStart = nullptr, *smpLoopEnd = nullptr,
-                       *smpXfade = nullptr, *smpKeytrack = nullptr;
+                       *smpXfade = nullptr, *smpKeytrack = nullptr,
+                       *distOn = nullptr, *distType = nullptr, *distDrive = nullptr, *distAggro = nullptr,
+                       *distGrit = nullptr, *distTone = nullptr, *distMix = nullptr, *distOutput = nullptr;
 
     std::array<Synth::Voice, Synth::numVoiceSlots> voices;
     Synth::TickParams tick;
@@ -141,7 +145,9 @@ private:
     float lfoPhase = 0.0f, lfoHold = 0.0f;
     juce::Random lfoRandom { 7654 };
 
-    std::vector<float> outL, outR;
+    std::vector<float> outL, outR, masterGain;   // masterGain: the master volume per sample (applied after the DRIVE section)
+    Drive::Processor drive;
+    Drive::Settings driveSettings;
 
     // sampler sets: 'currentSet' is the newest (written by the loader, under setLock); the audio thread
     // copies it into 'playingSet' when it can take the lock without waiting. Replaced sets wait in the

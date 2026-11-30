@@ -288,7 +288,7 @@ public:
 
 private:
     // the panels on screen, left to right, top to bottom
-    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, master, numPanels };
+    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, master, numPanels };
     struct Panel { const char* title; juce::Colour colour; int numKnobs; juce::Rectangle<int> bounds; };
 
     struct Knob
@@ -331,6 +331,11 @@ private:
     juce::TextButton samplerOn, keyTrackButton { "KEY TRACK" }, loadButton { "LOAD..." }, clearButton { "CLEAR" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> samplerOnAttachment, keyTrackAttachment;
     std::unique_ptr<juce::FileChooser> chooser;
+
+    // DRIVE
+    std::unique_ptr<ChoiceButtons> driveTypeButtons;
+    juce::TextButton driveOn;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> driveOnAttachment;
 
     // header: preset browser
     juce::TextButton prevPreset { "<" }, nextPreset { ">" };

@@ -53,6 +53,7 @@ set(PLUGIN_SOURCES
     Source/Equalizer.h
     Source/Sampler.h
     Source/SynthVoice.h
+    Source/Distortion.h
     Source/PluginProcessor.h
     Source/PluginProcessor.cpp
     Source/Presets.h
@@ -71,6 +72,7 @@ target_compile_definitions(Synth07654 PUBLIC ${PLUGIN_DEFINITIONS})
 target_link_libraries(Synth07654
     PRIVATE
     juce::juce_audio_utils
+    juce::juce_dsp
     PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)

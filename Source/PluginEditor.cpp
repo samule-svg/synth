@@ -9,6 +9,7 @@ namespace
     constexpr int margin = 13, cell = 58, pad = 6, gap = 8, titleH = 18, buttonRowH = 20;
     constexpr int rowATop = 62, rowBTop = 206, rowCTop = 350, rowH = 136, bottomTop = 494;
     const juce::Colour ice { 0xff9fd8e8 };   // the sampler
+    const juce::Colour fire { 0xffff6a3d };  // DRIVE
 }
 
 SynthEditor::SynthEditor (SynthProcessor& p)
@@ -22,7 +23,7 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     panels = { { { "OSC 1", gold, 5, {} }, { "OSC 2", sky, 5, {} }, { "UNISON  /  SUB  /  NOISE", jade, 5, {} },
                  { "VOICE", violet, 4, {} }, { "FILTER", amber, 6, {} }, { "FILTER ENVELOPE", sand, 4, {} },
                  { "AMP ENVELOPE", teal, 4, {} }, { "LFO", rose, 5, {} }, { "SAMPLER", ice, 8, {} },
-                 { "MASTER", silver, 1, {} } } };
+                 { "DRIVE", fire, 6, {} }, { "MASTER", silver, 1, {} } } };
 
     auto& s = processor.apvts;
 
@@ -148,6 +149,31 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     clearButton.setTooltip ("Remove the samples");
     clearButton.onClick = [this] { processor.clearSamples(); };
     addAndMakeVisible (clearButton);
+
+    // ---- DRIVE
+    addKnob ("dist_drive",  "DRIVE",  PanelId::drive);
+    addKnob ("dist_aggro",  "AGGRO",  PanelId::drive);
+    addKnob ("dist_grit",   "GRIT",   PanelId::drive);
+    addKnob ("dist_tone",   "TONE",   PanelId::drive);
+    addKnob ("dist_mix",    "MIX",    PanelId::drive);
+    addKnob ("dist_output", "OUTPUT", PanelId::drive, true);
+    knobs[knobs.size() - 6]->slider.setTooltip ("Drive: how hard the sound is pushed into the distortion (the level is kept steady)");
+    knobs[knobs.size() - 5]->slider.setTooltip ("Aggression: brighter and lopsided into the distortion, so it bites and snarls");
+    knobs[knobs.size() - 4]->slider.setTooltip ("Grit: fewer bits and a lower sample rate, for digital dirt");
+    knobs[knobs.size() - 3]->slider.setTooltip ("Tone: low-pass after the distortion, to tame the fizz");
+    knobs[knobs.size() - 2]->slider.setTooltip ("Mix: clean (0 %) to fully distorted (100 %)");
+    driveTypeButtons = std::make_unique<ChoiceButtons> (s, "dist_type", juce::StringArray { "SOFT", "HARD", "TUBE", "FOLD" }, fire);
+    driveTypeButtons->getButton (0)->setTooltip ("Soft: smooth saturation, like tape");
+    driveTypeButtons->getButton (1)->setTooltip ("Hard: hard clipping, buzzy and loud");
+    driveTypeButtons->getButton (2)->setTooltip ("Tube: lopsided and warm, adds even harmonics");
+    driveTypeButtons->getButton (3)->setTooltip ("Fold: wavefolding, metallic and aggressive");
+    addAndMakeVisible (*driveTypeButtons);
+    driveOn.setButtonText ("ON");
+    driveOn.setClickingTogglesState (true);
+    driveOn.setColour (juce::TextButton::buttonOnColourId, fire);
+    driveOn.setTooltip ("Drive on/off");
+    addAndMakeVisible (driveOn);
+    driveOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "dist_on", driveOn);
 
     // ---- master
     addKnob ("master_volume", "VOLUME", PanelId::master);
@@ -466,8 +492,15 @@ void SynthEditor::resized()
     };
     placeRow ({ osc1, osc2, mix, voice }, rowATop);
     placeRow ({ filter, filterEnv, ampEnv, lfo }, rowBTop);
-    // the sampler takes the whole third row: the waveform on the left, its knobs on the right
-    panels[(size_t) sampler].bounds = { margin, rowCTop, getWidth() - 2 * margin, rowH };
+    // third row: the sampler (waveform on the left, its knobs on the right), then DRIVE
+    {
+        const int driveW = panels[(size_t) drive].numKnobs * cell + 2 * pad;
+        panels[(size_t) drive].bounds = { getWidth() - margin - driveW, rowCTop, driveW, rowH };
+        panels[(size_t) sampler].bounds = { margin, rowCTop, getWidth() - 2 * margin - driveW - gap, rowH };
+        const auto& db = panels[(size_t) drive].bounds;
+        driveOn.setBounds (db.getRight() - pad - 34, db.getY() + 4, 34, 16);
+        driveTypeButtons->setBounds (db.reduced (pad, 0).withTrimmedTop (titleH + 8).withHeight (buttonRowH));
+    }
 
     // the button row under each panel's title
     auto buttonRow = [this] (PanelId id)

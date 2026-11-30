@@ -160,7 +160,7 @@ namespace
 
     int countParameters()
     {
-        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 4 + 1 + 1 + VoidEq::numBands * 3;
+        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 8 + 4 + 1 + 1 + VoidEq::numBands * 3;
     }
 
     // ------------------------------------------------------------------
@@ -406,6 +406,10 @@ namespace
         setParam (s, "lfo_cutoff", 1.0f);
         setParam (s, "lfo_amp", 1.0f);
         setParam (s, "master_volume", 6.0f);
+        setParam (s, "dist_on", 1.0f);   // the DRIVE section too (4x oversampled)
+        setParam (s, "dist_drive", 1.0f);
+        setParam (s, "dist_aggro", 1.0f);
+        setParam (s, "dist_grit", 0.5f);
         for (int b = 0; b < VoidEq::numBands; ++b) setParam (s, VoidEq::paramId (b, "gain"), 18.0f);
 
         std::vector<Note> notes;
@@ -692,6 +696,151 @@ namespace
             for (int i = 0; i < 4; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (300);   // the graveyard frees old sets
         }
         testDir().deleteRecursively();
+    }
+
+    // ------------------------------------------------------------------
+    // DRIVE helpers: the spectrum of a captured signal (Hann window), and what share of it is harmonics of f
+
+    struct Spectrum
+    {
+        std::vector<float> power;   // per bin
+        double binHz = 1.0;
+        double at (double f, int width = 4) const   // power around frequency f
+        {
+            const int c = (int) std::round (f / binHz);
+            double p = 0.0;
+            for (int b = juce::jmax (0, c - width); b <= juce::jmin ((int) power.size() - 1, c + width); ++b) p += power[(size_t) b];
+            return p;
+        }
+        double total() const { double p = 0.0; for (auto v : power) p += v; return p; }
+    };
+
+    Spectrum spectrum (const std::vector<float>& x, size_t from, double sr)
+    {
+        constexpr int order = 15, size = 1 << order;
+        std::vector<float> buf ((size_t) size * 2, 0.0f);
+        for (int i = 0; i < size && from + (size_t) i < x.size(); ++i)
+            buf[(size_t) i] = x[from + (size_t) i] * (0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) (size - 1)));
+        juce::dsp::FFT fft (order);
+        fft.performFrequencyOnlyForwardTransform (buf.data());
+        Spectrum s;
+        s.binHz = sr / size;
+        s.power.resize (size / 2);
+        for (int i = 1; i < size / 2; ++i) s.power[(size_t) i] = buf[(size_t) i] * buf[(size_t) i];
+        return s;
+    }
+
+    double db (double ratio) { return 10.0 * std::log10 (juce::jmax (1.0e-20, ratio)); }
+
+    // everything that is not a harmonic of f (aliasing, noise), relative to all of it, in dB
+    double inharmonicDb (const Spectrum& s, double f, double sr)
+    {
+        double harmonic = 0.0;
+        for (int k = 1; k * f < sr * 0.5 - 50.0; ++k) harmonic += s.at (k * f);
+        return db ((s.total() - harmonic) / s.total());
+    }
+
+    void testDrive()
+    {
+        section ("DRIVE: distortion, aggression, grit");
+        const double sr = 48000.0;
+        auto play = [&] (std::function<void (juce::AudioProcessorValueTreeState&)> setup, int key = 57, std::function<void (int, juce::MidiBuffer&)> perBlock = {})
+        {
+            auto p = makeProcessor (1, sr, 256);
+            makeSine (p->apvts);
+            setParam (p->apvts, "master_volume", 0.0f);
+            if (setup) setup (p->apvts);
+            std::vector<float> cap;
+            const auto st = run (*p, 1, sr, 256, 1.5, { { key, 1.0f, 0.0, 10.0 } }, perBlock, &cap);
+            check (st.finite && st.peak <= 1.0001f, "bounded");
+            return cap;
+        };
+        auto rmsOf = [] (const std::vector<float>& x, size_t from) { double s = 0.0; for (size_t i = from; i < x.size(); ++i) s += (double) x[i] * x[i]; return std::sqrt (s / (double) (x.size() - from)); };
+        const size_t from = (size_t) (0.3 * sr);
+        const double f = 220.0;
+
+        // off: exactly the sound without the section, whatever its knobs say
+        const auto plain = play ({});
+        const auto offButSet = play ([] (auto& s) { setParam (s, "dist_drive", 1.0f); setParam (s, "dist_grit", 1.0f); setChoice (s, "dist_type", "Fold"); });
+        check (plain == offButSet, "DRIVE off: the output is bit-identical to no distortion at all");
+
+        const auto clean = spectrum (plain, from, sr);
+        auto harm = [&] (const Spectrum& s, int k) { return db (s.at (k * f) / s.at (f)); };
+        std::cout << "  clean sine: 2nd harmonic " << harm (clean, 2) << " dB, 3rd " << harm (clean, 3) << " dB" << std::endl;
+
+        const auto soft = spectrum (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setParam (s, "dist_drive", 0.6f); setParam (s, "dist_aggro", 0.0f); }), from, sr);
+        std::cout << "  SOFT:  2nd " << harm (soft, 2) << " dB, 3rd " << harm (soft, 3) << " dB" << std::endl;
+        check (harm (soft, 3) > -30.0, "SOFT adds odd harmonics");
+        check (harm (soft, 2) < -50.0, "SOFT (no aggression) stays symmetric: no even harmonics");
+
+        const auto tube = spectrum (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setChoice (s, "dist_type", "Tube"); setParam (s, "dist_drive", 0.6f); setParam (s, "dist_aggro", 0.0f); }), from, sr);
+        std::cout << "  TUBE:  2nd " << harm (tube, 2) << " dB, 3rd " << harm (tube, 3) << " dB" << std::endl;
+        check (harm (tube, 2) > -40.0, "TUBE adds even harmonics");
+
+        const auto aggro = spectrum (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setParam (s, "dist_drive", 0.6f); setParam (s, "dist_aggro", 1.0f); }), from, sr);
+        std::cout << "  SOFT + AGGRO 100 %: 2nd " << harm (aggro, 2) << " dB, 3rd " << harm (aggro, 3) << " dB" << std::endl;
+        check (harm (aggro, 2) > -40.0, "AGGRO makes it lopsided (even harmonics)");
+
+        const auto fold = spectrum (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setChoice (s, "dist_type", "Fold"); setParam (s, "dist_drive", 0.8f); setParam (s, "dist_aggro", 0.0f); }), from, sr);
+        double highFold = 0.0, highSoft = 0.0;
+        for (int k = 7; k <= 21; k += 2) { highFold += fold.at (k * f); highSoft += soft.at (k * f); }
+        std::cout << "  FOLD vs SOFT, harmonics 7-21: " << db (highFold / fold.at (f)) << " dB vs " << db (highSoft / soft.at (f)) << " dB" << std::endl;
+        check (db (highFold / fold.at (f)) > db (highSoft / soft.at (f)) + 10.0, "FOLD is much richer in high harmonics");
+
+        // high note, hard clipping at full drive: the 4x oversampling keeps aliasing (out-of-tune whistles) down
+        {
+            const double fh = 1760.0;
+            const auto hard = spectrum (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setChoice (s, "dist_type", "Hard"); setParam (s, "dist_drive", 1.0f); setParam (s, "dist_aggro", 0.0f); }, 93), from, sr);
+            const double alias = inharmonicDb (hard, fh, sr);
+            std::cout << "  HARD clipping at full drive on A6 (1760 Hz): aliasing and noise " << alias << " dB below the sound" << std::endl;
+            check (alias < -40.0, "hard clipping a high note stays clean of aliasing (" + juce::String (alias, 1) + " dB)");
+        }
+
+        // loudness stays steady as DRIVE goes up
+        {
+            const double r0 = rmsOf (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setParam (s, "dist_drive", 0.0f); }), from);
+            const double r1 = rmsOf (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setParam (s, "dist_drive", 1.0f); }), from);
+            std::cout << "  level at DRIVE 0 % vs 100 %: " << db (r1 * r1 / (r0 * r0)) << " dB" << std::endl;
+            check (std::abs (db (r1 * r1 / (r0 * r0))) < 10.0, "DRIVE keeps the level within 10 dB");
+        }
+
+        // MIX 0 % is the clean sound; GRIT adds noise and aliasing on purpose
+        {
+            const auto mixed = play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setParam (s, "dist_drive", 1.0f); setParam (s, "dist_mix", 0.0f); });
+            const auto sp = spectrum (mixed, from, sr);
+            check (std::abs (db (rmsOf (mixed, from) * rmsOf (mixed, from) / (rmsOf (plain, from) * rmsOf (plain, from)))) < 0.5 && harm (sp, 3) < -60.0,
+                   "MIX 0 % sounds clean (3rd harmonic " + juce::String (harm (sp, 3), 1) + " dB)");
+            const auto gritty = spectrum (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setParam (s, "dist_drive", 0.0f); setParam (s, "dist_grit", 1.0f); }), from, sr);
+            std::cout << "  GRIT 100 %: non-harmonic content " << inharmonicDb (gritty, f, sr) << " dB" << std::endl;
+            check (inharmonicDb (gritty, f, sr) > -40.0, "GRIT adds digital dirt");
+        }
+
+        // switching on/off and changing type while a note plays: no clicks
+        {
+            auto steady = [&] (bool on) { auto x = play ([on] (auto& s) { setParam (s, "dist_on", on ? 1.0f : 0.0f); setParam (s, "dist_drive", 0.3f); });
+                                          float j = 0.0f; for (size_t i = from + 1; i < x.size(); ++i) j = juce::jmax (j, std::abs (x[i] - x[i - 1])); return j; };
+            const float limit = juce::jmax (steady (true), steady (false)) * 1.5f + 0.002f;
+            auto p = makeProcessor (1, sr, 256);
+            makeSine (p->apvts);
+            setParam (p->apvts, "master_volume", 0.0f);
+            setParam (p->apvts, "dist_drive", 0.3f);
+            std::vector<float> cap;
+            run (*p, 1, sr, 256, 2.0, { { 57, 1.0f, 0.0, 10.0 } }, [&] (int blk, juce::MidiBuffer&)
+            {
+                if (blk == 60)  setParam (p->apvts, "dist_on", 1.0f);
+                if (blk == 120) setChoice (p->apvts, "dist_type", "Tube");
+                if (blk == 180) setParam (p->apvts, "dist_on", 0.0f);
+                if (blk == 240) setParam (p->apvts, "dist_on", 1.0f);
+                if (blk == 300) setParam (p->apvts, "dist_drive", 0.6f);
+            }, &cap);
+            float jump = 0.0f;
+            size_t where = 0;
+            for (size_t i = from + 1; i < (size_t) (300 * 256); ++i)   // up to the DRIVE change (more drive = a steeper wave, not a click)
+                if (std::abs (cap[i] - cap[i - 1]) > jump) { jump = std::abs (cap[i] - cap[i - 1]); where = i; }
+            std::cout << "  largest step while switching: " << jump << " at block " << where / 256 << std::endl;
+            check (jump < limit, "switching DRIVE and its type while playing does not click (largest step " + juce::String (jump, 4)
+                                 + ", steady sound " + juce::String (limit, 4) + ")");
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1038,6 +1187,7 @@ int main (int argc, char* argv[])
         testAutomationFuzz();
         testSilence();
         testSampler();
+        testDrive();
         testEq();
     }
     testState();

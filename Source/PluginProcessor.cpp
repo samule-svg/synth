@@ -147,6 +147,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthProcessor::createLayout
         l.add (std::make_unique<juce::AudioParameterBool> (id ("smp_keytrack"), "Sampler Key Track", true));
     }
 
+    // ---- DRIVE: distortion on the whole synth
+    {
+        R tone (200.0f, 20000.0f, 1.0f);
+        tone.setSkewForCentre (2000.0f);
+        l.add (std::make_unique<juce::AudioParameterBool>   (id ("dist_on"),   "Drive On", false));
+        l.add (std::make_unique<juce::AudioParameterChoice> (id ("dist_type"), "Drive Type", Choices::driveTypes, 0));
+        l.add (std::make_unique<P> (id ("dist_drive"),  "Drive Amount",     R (0.0f, 1.0f, 0.001f), 0.4f, pct()));
+        l.add (std::make_unique<P> (id ("dist_aggro"),  "Drive Aggression", R (0.0f, 1.0f, 0.001f), 0.2f, pct()));
+        l.add (std::make_unique<P> (id ("dist_grit"),   "Drive Grit",       R (0.0f, 1.0f, 0.001f), 0.0f, pct()));
+        l.add (std::make_unique<P> (id ("dist_tone"),   "Drive Tone",       tone, 20000.0f, hz()));
+        l.add (std::make_unique<P> (id ("dist_mix"),    "Drive Mix",        R (0.0f, 1.0f, 0.001f), 1.0f, pct()));
+        l.add (std::make_unique<P> (id ("dist_output"), "Drive Output",     R (-24.0f, 12.0f, 0.1f), 0.0f, unit ("dB", 1)));
+    }
+
     // ---- voicing
     l.add (std::make_unique<juce::AudioParameterChoice> (id ("voice_mode"), "Voice Mode", Choices::voiceModes, 0));
     l.add (std::make_unique<juce::AudioParameterInt> (id ("voice_count"), "Polyphony", 1, Synth::maxPolyphony, Synth::maxPolyphony));
@@ -210,6 +224,10 @@ SynthProcessor::SynthProcessor()
     smpLoop = get ("smp_loop");       smpLoopStart = get ("smp_loop_start"); smpLoopEnd = get ("smp_loop_end");
     smpXfade = get ("smp_xfade");     smpKeytrack = get ("smp_keytrack");
 
+    distOn = get ("dist_on");         distType = get ("dist_type");     distDrive = get ("dist_drive");
+    distAggro = get ("dist_aggro");   distGrit = get ("dist_grit");     distTone = get ("dist_tone");
+    distMix = get ("dist_mix");       distOutput = get ("dist_output");
+
     startTimerHz (2);
 
     eqOnPtr = get ("eq_on");
@@ -246,6 +264,8 @@ void SynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     // so a host block bigger than announced never allocates memory on the audio thread
     outL.assign ((size_t) juce::jmax (samplesPerBlock, 2048), 0.0f);
     outR.assign ((size_t) juce::jmax (samplesPerBlock, 2048), 0.0f);
+    masterGain.assign (outL.size(), 0.0f);
+    drive.prepare (sampleRate, (int) outL.size());
 
     heldCount = 0;
     monoSlot = -1;
@@ -520,14 +540,10 @@ void SynthProcessor::render (float* left, float* right, int n)
         for (auto& v : voices)
             v.render (left + pos, right + pos, len, tick);
 
-        // master volume ramps across the tick, so it never steps
+        // master volume ramps across the tick, so it never steps (applied after the DRIVE section)
         const float step = (masterNow - masterPrev) / (float) len;
         for (int i = 0; i < len; ++i)
-        {
-            const float gm = masterPrev + step * (float) (i + 1);
-            left[pos + i] *= gm;
-            right[pos + i] *= gm;
-        }
+            masterGain[(size_t) (pos + i)] = masterPrev + step * (float) (i + 1);
     }
 }
 
@@ -573,6 +589,16 @@ void SynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         }
     }
 
+    auto& ds = driveSettings;
+    ds.on         = distOn->load() > 0.5f;
+    ds.type       = (Drive::Type) juce::jlimit (0, 3, juce::roundToInt (distType->load()));
+    ds.drive      = distDrive->load();
+    ds.aggression = distAggro->load();
+    ds.grit       = distGrit->load();
+    ds.tone       = distTone->load();
+    ds.mix        = distMix->load();
+    ds.outputDb   = distOutput->load();
+
     std::array<VoidEq::BandSettings, VoidEq::numBands> eqSettings;
     for (size_t b = 0; b < (size_t) VoidEq::numBands; ++b)
         eqSettings[b] = { eqFreqPtr[b]->load(), eqGainPtr[b]->load(), eqQPtr[b]->load() };
@@ -591,6 +617,12 @@ void SynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             std::fill (outL.begin(), outL.begin() + len, 0.0f);
             std::fill (outR.begin(), outR.begin() + len, 0.0f);
             render (outL.data(), outR.data(), len);
+            drive.process (outL.data(), outR.data(), len, driveSettings);
+            for (int i = 0; i < len; ++i)
+            {
+                outL[(size_t) i] *= masterGain[(size_t) i];
+                outR[(size_t) i] *= masterGain[(size_t) i];
+            }
             eq.process (outL.data(), outR.data(), len);
             pushAnalyser (outL.data(), outR.data(), len);
             for (int i = 0; i < len; ++i)

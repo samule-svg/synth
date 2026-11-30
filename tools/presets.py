@@ -19,6 +19,7 @@ CHOICES = {
     'lfo_wave': ['Sine', 'Triangle', 'Saw', 'Square', 'S&H'],
     'voice_mode': ['Poly', 'Mono', 'Legato'],
     'smp_loop': ['Off', 'Forward', 'Ping-Pong'],
+    'dist_type': ['Soft', 'Hard', 'Tube', 'Fold'],
 }
 IDS = set(CHOICES) | {
     'osc1_on', 'osc1_octave', 'osc1_semi', 'osc1_fine', 'osc1_pw', 'osc1_level',
@@ -31,6 +32,7 @@ IDS = set(CHOICES) | {
     'voice_count', 'glide', 'bend_range', 'master_volume', 'eq_on',
     'smp_on', 'smp_level', 'smp_root', 'smp_tune', 'smp_fine', 'smp_start',
     'smp_loop_start', 'smp_loop_end', 'smp_xfade', 'smp_keytrack',
+    'dist_on', 'dist_drive', 'dist_aggro', 'dist_grit', 'dist_tone', 'dist_mix', 'dist_output',
 } | {f'eq{b}_{k}' for b in range(1, 11) for k in ('freq', 'gain', 'q')}
 # EQ bands: 1 low shelf (40 Hz), 2-9 bells (90, 180, 350, 700, 1400, 2800, 5000, 8500 Hz), 10 high shelf (14 kHz)
 
