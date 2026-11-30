@@ -231,6 +231,16 @@ namespace
             run (*p, 2, 48000.0, 512, 0.2, {}, [] (int, juce::MidiBuffer& m) { m.addEvent (juce::MidiMessage::allSoundOff (1), 0); });
         }
         check ((int) names.size() == Presets::numPresets, "preset names are unique");
+
+        // the DRIVE presets use the DRIVE section; the INFERNO presets use it with INFERNO
+        for (int i = 0; i < Presets::numPresets; ++i)
+        {
+            const juce::String cat = Presets::categoryNames[Presets::categoryOf (i)];
+            if (cat != "DRIVE" && cat != "INFERNO") continue;
+            Presets::apply (p->apvts, i);
+            const bool on = p->apvts.getParameter ("dist_on")->getValue() > 0.5f, inferno = p->apvts.getParameter ("dist_inferno")->getValue() > 0.5f;
+            check (on && inferno == (cat == "INFERNO"), cat + " preset " + Presets::nameOf (i) + " has DRIVE on" + (cat == "INFERNO" ? " with INFERNO" : ", INFERNO off"));
+        }
         check (quiet == 0, "every preset makes sound");
     }
 
@@ -1200,9 +1210,18 @@ void renderPresets (const juce::File& folder)
             }
         }
         const double rmsDb = juce::Decibels::gainToDecibels (std::sqrt (sumSq / (double) juce::jmax (1LL, count)), -120.0);
+        double loudest = 0.0;   // the loudest 100 ms of the whole take (what the ear compares between presets)
+        const int win = (int) (0.1 * sr);
+        for (int w0 = 0; w0 + win <= all.getNumSamples(); w0 += win / 2)
+        {
+            double e = 0.0;
+            for (int ch = 0; ch < 2; ++ch) for (int k = 0; k < win; ++k) e += (double) all.getSample (ch, w0 + k) * all.getSample (ch, w0 + k);
+            loudest = juce::jmax (loudest, e / (2.0 * win));
+        }
         const juce::String name = juce::String (Presets::categoryNames[Presets::categoryOf (i)]) + " - " + Presets::nameOf (i);
         std::cout << "  " << name.paddedRight (' ', 40) << " chord " << juce::String (rmsDb, 1) << " dBFS rms, peak "
-                  << juce::String (juce::Decibels::gainToDecibels (peak, -120.0f), 1) << " dBFS" << std::endl;
+                  << juce::String (juce::Decibels::gainToDecibels (peak, -120.0f), 1) << " dBFS, loudest 100 ms "
+                  << juce::String (10.0 * std::log10 (juce::jmax (1.0e-12, loudest)), 1) << " dBFS" << std::endl;
         auto f = folder.getChildFile (juce::File::createLegalFileName (name) + ".wav");
         f.deleteFile();
         juce::WavAudioFormat wav;

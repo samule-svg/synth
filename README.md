@@ -2,7 +2,7 @@
 
 A polyphonic synthesizer by **V/O/I/D**: two oscillators, unison, sub and noise, a sampler (one sample or a
 multisample with velocity layers), a resonant filter with its own envelope, an amp envelope, an LFO,
-Poly / Mono / Legato with glide, 69 presets (including 10 pianos and 10 pipe organs), and a 10-band EQ on a live spectral graph (built on TAR PIT's EQ).
+Poly / Mono / Legato with glide, 129 presets (including 10 pianos, 10 pipe organs, 30 DRIVE and 30 INFERNO sounds), and a 10-band EQ on a live spectral graph (built on TAR PIT's EQ).
 
 Built with JUCE 8.0.4. CMake downloads JUCE automatically the first time you build.
 
