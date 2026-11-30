@@ -9,7 +9,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
 
 # The plugin is called "#07654" inside FL Studio. A "#" in a file or folder name breaks paths,
 # links and shell commands, so everything on disk (the target, the .vst3 bundle, the zips) uses "07654".
-project(Synth07654 VERSION 1.1.0)
+project(Synth07654 VERSION 1.2.0)
 
 # Copies the finished plugin to the system VST3 folder after each build
 # (C:\Program Files\Common Files\VST3 on Windows, needs administrator rights).
