@@ -160,7 +160,7 @@ namespace
 
     int countParameters()
     {
-        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 8 + 4 + 1 + 1 + VoidEq::numBands * 3;
+        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 9 + 4 + 1 + 1 + VoidEq::numBands * 3;
     }
 
     // ------------------------------------------------------------------
@@ -761,7 +761,8 @@ namespace
 
         // off: exactly the sound without the section, whatever its knobs say
         const auto plain = play ({});
-        const auto offButSet = play ([] (auto& s) { setParam (s, "dist_drive", 1.0f); setParam (s, "dist_grit", 1.0f); setChoice (s, "dist_type", "Fold"); });
+        const auto offButSet = play ([] (auto& s) { setParam (s, "dist_drive", 1.0f); setParam (s, "dist_grit", 1.0f); setChoice (s, "dist_type", "Fold");
+                                                    setParam (s, "dist_inferno", 1.0f); });
         check (plain == offButSet, "DRIVE off: the output is bit-identical to no distortion at all");
 
         const auto clean = spectrum (plain, from, sr);
@@ -786,6 +787,51 @@ namespace
         for (int k = 7; k <= 21; k += 2) { highFold += fold.at (k * f); highSoft += soft.at (k * f); }
         std::cout << "  FOLD vs SOFT, harmonics 7-21: " << db (highFold / fold.at (f)) << " dB vs " << db (highSoft / soft.at (f)) << " dB" << std::endl;
         check (db (highFold / fold.at (f)) > db (highSoft / soft.at (f)) + 10.0, "FOLD is much richer in high harmonics");
+
+        // INFERNO: a second, rectifying stage
+        {
+            const auto inferno = spectrum (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setParam (s, "dist_drive", 0.6f); setParam (s, "dist_aggro", 0.0f);
+                                                                setParam (s, "dist_inferno", 1.0f); }), from, sr);
+            double highInf = 0.0;
+            for (int k = 7; k <= 21; k += 2) highInf += inferno.at (k * f);
+            std::cout << "  INFERNO (SOFT, drive 60 %): 2nd " << harm (inferno, 2) << " dB, 4th " << harm (inferno, 4) << " dB, harmonics 7-21 "
+                      << db (highInf / inferno.at (f)) << " dB (SOFT alone: 2nd " << harm (soft, 2) << ", 7-21 " << db (highSoft / soft.at (f)) << ")" << std::endl;
+            check (harm (inferno, 2) > -25.0, "INFERNO adds strong even harmonics (the octave-up fuzz)");
+            check (db (highInf / inferno.at (f)) > db (highSoft / soft.at (f)) + 6.0, "INFERNO is richer in high harmonics than DRIVE alone");
+
+            const double rSoft = rmsOf (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setParam (s, "dist_drive", 0.6f); }), from);
+            const double rInf = rmsOf (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setParam (s, "dist_drive", 0.6f); setParam (s, "dist_inferno", 1.0f); }), from);
+            std::cout << "  INFERNO level vs DRIVE alone: " << db (rInf * rInf / (rSoft * rSoft)) << " dB" << std::endl;
+            check (std::abs (db (rInf * rInf / (rSoft * rSoft))) < 3.0, "INFERNO keeps the level within 3 dB");
+
+            const auto hot = spectrum (play ([] (auto& s) { setParam (s, "dist_on", 1.0f); setChoice (s, "dist_type", "Hard"); setParam (s, "dist_drive", 1.0f);
+                                                            setParam (s, "dist_inferno", 1.0f); }, 93), from, sr);
+            const double alias = inharmonicDb (hot, 1760.0, sr);
+            std::cout << "  INFERNO + HARD at full drive on A6: aliasing and noise " << alias << " dB below the sound" << std::endl;
+            check (alias < -35.0, "INFERNO on a high note stays clean of aliasing (" + juce::String (alias, 1) + " dB)");
+
+            // pressing INFERNO while a note plays: no click
+            auto steadyJump = [&] (bool inf)
+            {
+                auto x = play ([inf] (auto& s) { setParam (s, "dist_on", 1.0f); setParam (s, "dist_drive", 0.3f); setParam (s, "dist_inferno", inf ? 1.0f : 0.0f); });
+                float j = 0.0f; for (size_t i = from + 1; i < x.size(); ++i) j = juce::jmax (j, std::abs (x[i] - x[i - 1])); return j;
+            };
+            const float limit = juce::jmax (steadyJump (true), steadyJump (false)) * 1.5f + 0.002f;
+            auto p = makeProcessor (1, sr, 256);
+            makeSine (p->apvts);
+            setParam (p->apvts, "master_volume", 0.0f);
+            setParam (p->apvts, "dist_on", 1.0f);
+            setParam (p->apvts, "dist_drive", 0.3f);
+            std::vector<float> cap;
+            run (*p, 1, sr, 256, 1.5, { { 57, 1.0f, 0.0, 10.0 } }, [&] (int blk, juce::MidiBuffer&)
+            {
+                if (blk == 70 || blk == 170) setParam (p->apvts, "dist_inferno", 1.0f);
+                if (blk == 120 || blk == 220) setParam (p->apvts, "dist_inferno", 0.0f);
+            }, &cap);
+            float jump = 0.0f;
+            for (size_t i = from + 1; i < cap.size(); ++i) jump = juce::jmax (jump, std::abs (cap[i] - cap[i - 1]));
+            check (jump < limit, "pressing INFERNO while playing does not click (largest step " + juce::String (jump, 4) + ", steady " + juce::String (limit, 4) + ")");
+        }
 
         // high note, hard clipping at full drive: the 4x oversampling keeps aliasing (out-of-tune whistles) down
         {
@@ -997,6 +1043,8 @@ namespace
             setChoice (p->apvts, "smp_loop", "Forward");
             setParam (p->apvts, "smp_loop_start", 0.3f);
             setParam (p->apvts, "smp_loop_end", 0.7f);
+            setParam (p->apvts, "dist_on", 1.0f);        // DRIVE with INFERNO, to show it in the snapshot
+            setParam (p->apvts, "dist_inferno", 1.0f);
             run (*p, 2, 48000.0, 512, 1.0, chord (0.6));
             for (int i = 0; i < 5; ++i)
                 juce::MessageManager::getInstance()->runDispatchLoopUntil (40);

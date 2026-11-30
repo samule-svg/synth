@@ -112,7 +112,7 @@ private:
                        *smpStart = nullptr, *smpLoop = nullptr, *smpLoopStart = nullptr, *smpLoopEnd = nullptr,
                        *smpXfade = nullptr, *smpKeytrack = nullptr,
                        *distOn = nullptr, *distType = nullptr, *distDrive = nullptr, *distAggro = nullptr,
-                       *distGrit = nullptr, *distTone = nullptr, *distMix = nullptr, *distOutput = nullptr;
+                       *distGrit = nullptr, *distTone = nullptr, *distMix = nullptr, *distOutput = nullptr, *distInferno = nullptr;
 
     std::array<Synth::Voice, Synth::numVoiceSlots> voices;
     Synth::TickParams tick;

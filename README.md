@@ -24,7 +24,7 @@ links and command lines, so everything on disk uses `07654`: the plugin file is 
 | **Filter** | LP 24, LP 12, HP 12, BP 12; Cutoff, Resonance, Drive, Envelope amount (+/-), Key tracking, Velocity |
 | **Filter Envelope / Amp Envelope** | Attack, Decay, Sustain, Release, with a drawing of the shape |
 | **LFO** | Sine, Triangle, Saw, Square, Sample & Hold; Rate, to Pitch, to Cutoff, to Volume, Mod Wheel vibrato |
-| **Drive** | On, Soft / Hard / Tube / Fold; Drive, Aggro (aggression), Grit, Tone, Mix, Output |
+| **Drive** | On, INFERNO, Soft / Hard / Tube / Fold; Drive, Aggro (aggression), Grit, Tone, Mix, Output |
 | **Sampler** | On, LOAD / CLEAR, No Loop / Loop / Ping-Pong, Key Track; Level, Root, Tune, Fine, Start, Loop In, Loop Out, X-Fade |
 | **Output EQ** | 10 bands (low shelf, 8 bells, high shelf) on a spectrum of the output: drag a node (frequency, gain), scroll on it (Q), double-click it (0 dB) |
 | **Master** | Volume |
@@ -44,6 +44,10 @@ Distortion on the whole synth, after the voices and before the master volume and
   makes it lopsided (even harmonics). It bites and snarls.
 - **GRIT** digital dirt: fewer bits (16 down to 4) and a lower sample rate (down to 1/16).
 - **TONE** a low-pass after the distortion, to tame the fizz. **MIX** clean to fully distorted. **OUTPUT** the level.
+- **INFERNO** (button) stacks a second stage after the distortion, like a high-gain amp: +12 dB more gain, an
+  octave-up fuzz (part of the signal is rectified) and tight lows (the low end is split off before it and added back
+  clean). Its level matches DRIVE without it, so pressing it changes the character, not the volume. The panel glows
+  while it is on.
 
 The distortion runs at four times the sample rate, so high notes stay free of out-of-tune whistles (aliasing), and the
 clean sound is blended in at that rate too, so MIX never sounds hollow. Switching the section, or its type, while
@@ -170,7 +174,7 @@ parameter (and that typing a shown value back in lands on the same setting), pla
 stealing, Mono and Legato, the sustain pedal, All Notes Off, clicks (note starts and stops, stealing, retriggering,
 switching modes, jumping knobs), the sampler (root notes from names, pitch at every sample rate, Tune, Key Track,
 zones, velocity layers, all three loop modes, no clicks at loop seams or sample ends, sessions that remember their
-samples, missing files, swapping samples while notes play), the DRIVE section (off is bit-identical to no section; the harmonics each type adds; aliasing on a hard-clipped high
+samples, missing files, swapping samples while notes play), the DRIVE section (off is bit-identical to no section; the harmonics each type and INFERNO add; aliasing on a hard-clipped high
 note; steady level; MIX and GRIT; no clicks when switching), the 10-band EQ and the conversion of 5-band sessions,
 the worst case (16 voices x 8 unison with everything at maximum) and its CPU use, random
 automation with random MIDI, save/recall including sessions saved by an older version, and the editor; then it loads the
@@ -227,5 +231,5 @@ What was kept from TAR PIT, and what was changed so it does not cause trouble la
 - **Nothing on the audio thread allocates or locks**: voices, the held-key list and scratch buffers are all made in
   `prepareToPlay`; knobs are smoothed so automation never clicks; stolen voices fade out over 4 ms.
 - **Mod wheel, pitch bend and sustain pedal in VST3** arrive through hidden "MIDI CC" parameters that JUCE adds
-  (VST3 has no MIDI controller messages of its own). That is why a host lists about 2,170 parameters; only the first 96
+  (VST3 has no MIDI controller messages of its own). That is why a host lists about 2,170 parameters; only the first 97
   are the synth's.

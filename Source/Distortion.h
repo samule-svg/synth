@@ -5,8 +5,13 @@
 
 // The DRIVE section: distortion on the whole synth, after the voices and before the master volume and EQ.
 //
-//   input -> [ 4x oversampled: emphasis (AGGRO) -> DRIVE gain -> shaper -> GRIT (bits + rate) -> TONE -> MIX with dry ]
+//   input -> [ 4x oversampled: emphasis (AGGRO) -> DRIVE gain -> shaper -> (INFERNO) -> GRIT (bits + rate) -> TONE -> MIX with dry ]
 //         -> back to the host rate -> OUTPUT
+//
+// INFERNO stacks a second stage after the shaper, like a high-gain amp: +12 dB more gain, the lows split off first
+// (so chords and bass do not turn to mush; the clean lows are added back after), and part of the signal is
+// rectified, which adds an octave-up fuzz and strong even harmonics. Its level is compensated and it crossfades
+// in and out.
 //
 // Everything that distorts runs at four times the sample rate, so the new harmonics do not fold back as
 // out-of-tune whistles. The dry signal is mixed in inside the oversampled stage, so it passes the same
@@ -25,6 +30,7 @@ namespace Drive
         float tone = 20000.0f;     // Hz, low-pass after the shaper
         float mix = 1.0f;          // 0 = clean, 1 = all distortion
         float outputDb = 0.0f;
+        bool inferno = false;      // INFERNO: a second, rectifying stage after the first (see below)
     };
 
     inline float shape (Type t, float x)
@@ -55,6 +61,9 @@ namespace Drive
             smoothK = (float) (1.0 - std::exp (-1.0 / (0.02 * osr)));   // knobs glide over ~20 ms
             fadeStep = (float) (1.0 / (0.02 * sr));                     // on/off fades over 20 ms
             typeStep = (float) (1.0 / (0.01 * osr));                    // a new type crossfades in over 10 ms
+            infernoStep = (float) (1.0 / (0.03 * osr));                 // INFERNO crossfades over 30 ms
+            infernoLowA = (float) (1.0 - std::exp (-juce::MathConstants<double>::twoPi * 180.0 / osr));
+            infernoAmount = 0.0f;
             for (auto& c : ch) c = {};
             primed = false;
             onAmount = 0.0f;
@@ -83,7 +92,12 @@ namespace Drive
             t.mix = s.mix;
             t.grit = s.grit;
             t.toneG = std::tan (juce::MathConstants<float>::pi * juce::jlimit (200.0f, 20000.0f, s.tone) / (float) (sr * (1 << osOrder)));
-            if (! primed) { now = t; primed = true; for (auto& c : ch) c = {}; os.reset(); type = previousType = s.type; typeFade = 1.0f; }
+            if (! primed)
+            {
+                now = t; primed = true; for (auto& c : ch) c = {}; os.reset();
+                type = previousType = s.type; typeFade = 1.0f;
+                infernoAmount = s.inferno ? 1.0f : 0.0f;
+            }
             if (s.type != type) { previousType = type; type = s.type; typeFade = 0.0f; }   // switching type: blend, never jump
 
             n = juce::jmin (n, (int) dryL.size());
@@ -113,6 +127,9 @@ namespace Drive
                 const float fade = typeFade;
                 typeFade = juce::jmin (1.0f, typeFade + typeStep);
                 const float a1 = 1.0f / (1.0f + now.toneG * (now.toneG + 1.4142f)), a2 = now.toneG * a1, a3 = now.toneG * a2;
+                const float infernoTarget = s.inferno ? 1.0f : 0.0f;
+                infernoAmount = infernoTarget > infernoAmount ? juce::jmin (1.0f, infernoAmount + infernoStep)
+                                                              : juce::jmax (0.0f, infernoAmount - infernoStep);
 
                 for (int c = 0; c < 2; ++c)
                 {
@@ -129,6 +146,17 @@ namespace Drive
                     if (fade < 1.0f)
                         y = (shape (previousType, in) - biasOutPrev) + fade * (y - (shape (previousType, in) - biasOutPrev));
                     y *= now.comp;
+
+                    // INFERNO: split off the lows, push the rest through a rectifying second stage, add the lows back
+                    if (infernoAmount > 0.0f)
+                    {
+                        st.infLow += infernoLowA * (y - st.infLow);
+                        const float highs = y - st.infLow;
+                        const float pushed = highs * 4.0f;                                    // +12 dB into the second stage
+                        const float fire = std::tanh (2.5f * (pushed + 0.6f * std::abs (pushed))) * 0.3f;    // |x|: octave-up fuzz
+                        const float hot = st.infLow * 0.5f + fire;
+                        y += infernoAmount * (hot - y);
+                    }
 
                     // GRIT: hold each value for a while (lower sample rate), then round to fewer bits
                     if (now.grit > 0.001f)
@@ -174,12 +202,13 @@ namespace Drive
         float dryCopy (int c, int i) const { return c == 0 ? dryL[(size_t) i] : dryR[(size_t) i]; }
 
         struct Target { float gain = 1, comp = 1, emphasis = 0, bias = 0, mix = 1, grit = 0, toneG = 1; };
-        struct Channel { float emph = 0, held = 0, dc = 0, ic1 = 0, ic2 = 0; int holdCount = 0; };
+        struct Channel { float emph = 0, held = 0, dc = 0, ic1 = 0, ic2 = 0, infLow = 0; int holdCount = 0; };
 
         juce::dsp::Oversampling<float> os { 2, (size_t) osOrder, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false };
         double sr = 44100.0;
         float emphasisA = 0.1f, dcA = 0.001f, smoothK = 0.01f, fadeStep = 0.001f;
         float onAmount = 0.0f, outNow = 1.0f, typeFade = 1.0f, typeStep = 0.01f;
+        float infernoAmount = 0.0f, infernoStep = 0.001f, infernoLowA = 0.01f;
         Type type = Type::soft, previousType = Type::soft;
         bool primed = false;
         Target now;

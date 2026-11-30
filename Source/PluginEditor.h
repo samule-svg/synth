@@ -334,8 +334,10 @@ private:
 
     // DRIVE
     std::unique_ptr<ChoiceButtons> driveTypeButtons;
-    juce::TextButton driveOn;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> driveOnAttachment;
+    juce::TextButton driveOn, infernoButton { "INFERNO" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> driveOnAttachment, infernoAttachment;
+    std::unique_ptr<juce::ParameterAttachment> infernoGlow;   // repaints the DRIVE panel's glow
+    bool infernoLit = false;
 
     // header: preset browser
     juce::TextButton prevPreset { "<" }, nextPreset { ">" };

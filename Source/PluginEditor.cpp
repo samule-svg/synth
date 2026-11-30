@@ -175,6 +175,17 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     addAndMakeVisible (driveOn);
     driveOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "dist_on", driveOn);
 
+    infernoButton.setClickingTogglesState (true);
+    infernoButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffd81e05));
+    infernoButton.setColour (juce::TextButton::textColourOnId, juce::Colour (0xffffe08a));
+    infernoButton.setTooltip ("INFERNO: a second, rectifying stage after the distortion. High gain, octave-up fuzz, tight lows "
+                              "(switch DRIVE on to hear it)");
+    addAndMakeVisible (infernoButton);
+    infernoAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "dist_inferno", infernoButton);
+    infernoGlow = std::make_unique<juce::ParameterAttachment> (*s.getParameter ("dist_inferno"),
+                                                               [this] (float v) { infernoLit = v > 0.5f; repaint(); });
+    infernoGlow->sendInitialUpdate();
+
     // ---- master
     addKnob ("master_volume", "VOLUME", PanelId::master);
 
@@ -461,6 +472,19 @@ void SynthEditor::paint (juce::Graphics& g)
         g.drawText (p.title, p.bounds.getX() + 8, p.bounds.getY() + 4, p.bounds.getWidth() - 50, titleH, juce::Justification::centredLeft, false);
     }
 
+    // ---- INFERNO: the DRIVE panel glows
+    if (infernoLit)
+    {
+        const auto r = panels[(size_t) drive].bounds.toFloat();
+        for (int i = 4; i >= 1; --i)
+        {
+            g.setColour (juce::Colour (0xffff4a1c).withAlpha (0.12f * (float) (5 - i)));
+            g.drawRoundedRectangle (r.expanded ((float) i * 1.5f), 6.0f + (float) i, 2.0f);
+        }
+        g.setColour (juce::Colour (0xffff6a3d));
+        g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.5f);
+    }
+
     // ---- "#07654" in ASCII, bottom right: hexadecimal on top, binary below (two characters per line)
     auto area = nameBox;
     g.setColour (VoidColours::textDim);
@@ -499,6 +523,7 @@ void SynthEditor::resized()
         panels[(size_t) sampler].bounds = { margin, rowCTop, getWidth() - 2 * margin - driveW - gap, rowH };
         const auto& db = panels[(size_t) drive].bounds;
         driveOn.setBounds (db.getRight() - pad - 34, db.getY() + 4, 34, 16);
+        infernoButton.setBounds (driveOn.getX() - 6 - 74, db.getY() + 4, 74, 16);
         driveTypeButtons->setBounds (db.reduced (pad, 0).withTrimmedTop (titleH + 8).withHeight (buttonRowH));
     }
 

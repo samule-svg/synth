@@ -159,6 +159,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthProcessor::createLayout
         l.add (std::make_unique<P> (id ("dist_tone"),   "Drive Tone",       tone, 20000.0f, hz()));
         l.add (std::make_unique<P> (id ("dist_mix"),    "Drive Mix",        R (0.0f, 1.0f, 0.001f), 1.0f, pct()));
         l.add (std::make_unique<P> (id ("dist_output"), "Drive Output",     R (-24.0f, 12.0f, 0.1f), 0.0f, unit ("dB", 1)));
+        l.add (std::make_unique<juce::AudioParameterBool> (id ("dist_inferno"), "Drive Inferno", false));
     }
 
     // ---- voicing
@@ -226,7 +227,7 @@ SynthProcessor::SynthProcessor()
 
     distOn = get ("dist_on");         distType = get ("dist_type");     distDrive = get ("dist_drive");
     distAggro = get ("dist_aggro");   distGrit = get ("dist_grit");     distTone = get ("dist_tone");
-    distMix = get ("dist_mix");       distOutput = get ("dist_output");
+    distMix = get ("dist_mix");       distOutput = get ("dist_output"); distInferno = get ("dist_inferno");
 
     startTimerHz (2);
 
@@ -598,6 +599,7 @@ void SynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     ds.tone       = distTone->load();
     ds.mix        = distMix->load();
     ds.outputDb   = distOutput->load();
+    ds.inferno    = distInferno->load() > 0.5f;
 
     std::array<VoidEq::BandSettings, VoidEq::numBands> eqSettings;
     for (size_t b = 0; b < (size_t) VoidEq::numBands; ++b)
