@@ -24,14 +24,14 @@ jobs:
       - name: Check the plugin name
         shell: bash
         run: |
-          info=build/Synth07654_artefacts/Release/VST3/07654.vst3/Contents/Resources/moduleinfo.json
+          info="build/Synth07654_artefacts/Release/VST3/07654 v2.vst3/Contents/Resources/moduleinfo.json"
           grep '"Name"' "$info" || find build/Synth07654_artefacts/Release/VST3 -maxdepth 4
-          grep -q '"Name": "#07654"' "$info"
+          grep -q '"Name": "#07654 v2"' "$info"
 
       - name: Upload VST3
         uses: actions/upload-artifact@v4
         with:
-          name: 07654-VST3-Windows
+          name: 07654-v2-VST3-Windows
           path: build/Synth07654_artefacts/Release/VST3/
 
   # The plugin for FL Studio on Mac (Apple Silicon and Intel: CMakeLists.txt builds one universal plugin
@@ -51,18 +51,18 @@ jobs:
 
       - name: Check the plugin name
         run: |
-          info=build/Synth07654_artefacts/Release/VST3/07654.vst3/Contents/Resources/moduleinfo.json
+          info="build/Synth07654_artefacts/Release/VST3/07654 v2.vst3/Contents/Resources/moduleinfo.json"
           grep '"Name"' "$info" || find build/Synth07654_artefacts/Release/VST3 -maxdepth 4
-          grep -q '"Name": "#07654"' "$info"
+          grep -q '"Name": "#07654 v2"' "$info"
 
       - name: Zip VST3 (keeps the bundle intact)
-        run: cd build/Synth07654_artefacts/Release/VST3 && ditto -c -k --keepParent "07654.vst3" 07654-macOS.zip
+        run: cd build/Synth07654_artefacts/Release/VST3 && ditto -c -k --keepParent "07654 v2.vst3" 07654-v2-macOS.zip
 
       - name: Upload VST3
         uses: actions/upload-artifact@v4
         with:
-          name: 07654-VST3-macOS
-          path: build/Synth07654_artefacts/Release/VST3/07654-macOS.zip
+          name: 07654-v2-VST3-macOS
+          path: build/Synth07654_artefacts/Release/VST3/07654-v2-macOS.zip
 
   # Builds the plugin and the test program on Linux (one build, one JUCE download) and runs the tests
   test:
@@ -87,7 +87,7 @@ jobs:
           diff -u Source/Presets.h /tmp/Presets.h
 
       - name: Run tests
-        run: xvfb-run -a build/tests/Synth07654Tests_artefacts/Release/Synth07654Tests build/Synth07654_artefacts/Release/VST3/07654.vst3 editor.png
+        run: xvfb-run -a build/tests/Synth07654Tests_artefacts/Release/Synth07654Tests "build/Synth07654_artefacts/Release/VST3/07654 v2.vst3" editor.png
 
       - name: Upload editor snapshot
         if: always()
@@ -114,8 +114,8 @@ jobs:
       - name: Download the Windows build
         uses: actions/download-artifact@v4
         with:
-          name: 07654-VST3-Windows
-          path: artifacts/07654-VST3-Windows
+          name: 07654-v2-VST3-Windows
+          path: artifacts/07654-v2-VST3-Windows
 
       - name: Read the version
         id: version
@@ -129,7 +129,7 @@ jobs:
 
       - name: Make the zip
         run: |
-          cd "artifacts/07654-VST3-Windows" && zip -r ../../07654-Windows-VST3.zip "07654.vst3" && cd ../..
+          cd "artifacts/07654-v2-VST3-Windows" && zip -r ../../07654-v2-Windows-VST3.zip "07654 v2.vst3" && cd ../..
           ls -la *.zip
 
       - name: Publish the release
@@ -142,14 +142,16 @@ jobs:
           body: |
             **#07654** synthesizer by **V/O/I/D** (VST3 instrument).
 
-            **Windows (FL Studio):** download `07654-Windows-VST3.zip`, unzip it and copy the `07654.vst3` folder to
-            `C:\Program Files\Common Files\VST3`. In FL Studio: Options > Manage plugins > Find installed plugins,
-            then add **#07654** from the instrument list (Channel rack > + ).
+            **#07654 v2** installs next to the first #07654 (a separate plugin), so both can be used.
 
-            **Mac:** download `07654-macOS-VST3.zip`, unzip it and copy `07654.vst3` to `/Library/Audio/Plug-Ins/VST3`,
-            then run once in Terminal: `sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/07654.vst3"`
+            **Windows (FL Studio):** download `07654-v2-Windows-VST3.zip`, unzip it and copy the `07654 v2.vst3` folder to
+            `C:\Program Files\Common Files\VST3`. In FL Studio: Options > Manage plugins > Find installed plugins,
+            then add **#07654 v2** from the instrument list (Channel rack > + ).
+
+            **Mac:** download `07654-v2-macOS-VST3.zip`, unzip it and copy `07654 v2.vst3` to `/Library/Audio/Plug-Ins/VST3`,
+            then run once in Terminal: `sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/07654 v2.vst3"`
           files: |
-            07654-Windows-VST3.zip
+            07654-v2-Windows-VST3.zip
 
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -164,15 +166,15 @@ jobs:
       - name: Download the Mac build
         uses: actions/download-artifact@v4
         with:
-          name: 07654-VST3-macOS
+          name: 07654-v2-VST3-macOS
           path: artifacts
 
       - name: Name the zip
-        run: cp artifacts/07654-macOS.zip 07654-macOS-VST3.zip
+        run: cp artifacts/07654-v2-macOS.zip 07654-v2-macOS-VST3.zip
 
       - name: Add it to the release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.release.outputs.tag }}
           files: |
-            07654-macOS-VST3.zip
+            07654-v2-macOS-VST3.zip

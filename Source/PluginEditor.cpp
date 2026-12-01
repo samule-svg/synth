@@ -455,7 +455,10 @@ void SynthEditor::paint (juce::Graphics& g)
     // ---- name, top left
     g.setColour (VoidColours::text);
     g.setFont (juce::FontOptions (30.0f, juce::Font::bold));
-    g.drawText ("#07654", margin + 2, 8, 160, 34, juce::Justification::centredLeft, false);
+    g.drawText ("#07654", margin + 2, 8, 112, 34, juce::Justification::centredLeft, false);
+    g.setColour (VoidColours::textDim);
+    g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    g.drawText ("v2", margin + 106, 17, 40, 22, juce::Justification::centredLeft, false);
     g.setColour (VoidColours::textDim);
     g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
     g.drawText ("BY  V/O/I/D", margin + 4, 40, 240, 14, juce::Justification::centredLeft, false);

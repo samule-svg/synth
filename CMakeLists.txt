@@ -7,13 +7,15 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
 
-# The plugin is called "#07654" inside FL Studio. A "#" in a file or folder name breaks paths,
-# links and shell commands, so everything on disk (the target, the .vst3 bundle, the zips) uses "07654".
-project(Synth07654 VERSION 1.2.0)
+# The plugin is called "#07654 v2" inside FL Studio. A "#" in a file or folder name breaks paths,
+# links and shell commands, so everything on disk (the .vst3 bundle, the zips) uses "07654 v2" / "07654-v2".
+# v2 is a separate plugin from the first #07654 (its own name, file and plugin code), so both can be
+# installed side by side: projects made with the first one keep opening with it.
+project(Synth07654 VERSION 2.0.0)
 
 # Copies the finished plugin to the system VST3 folder after each build
 # (C:\Program Files\Common Files\VST3 on Windows, needs administrator rights).
-# Turn it off with -DPLUGIN_COPY_AFTER_BUILD=OFF and copy "07654.vst3" yourself.
+# Turn it off with -DPLUGIN_COPY_AFTER_BUILD=OFF and copy "07654 v2.vst3" yourself.
 option(PLUGIN_COPY_AFTER_BUILD "Copy the VST3 to the system plugin folder after building" ON)
 # Builds the test program in tests/ as well (it shares this JUCE download and the same compiler settings).
 option(PLUGIN_BUILD_TESTS "Build the test program too" OFF)
@@ -27,12 +29,12 @@ FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(Synth07654
     COMPANY_NAME "V/O/I/D"
-    BUNDLE_ID com.void.synth07654
+    BUNDLE_ID com.void.synth07654v2
     PLUGIN_MANUFACTURER_CODE Void
-    PLUGIN_CODE N765
+    PLUGIN_CODE N76B
     FORMATS VST3
-    PRODUCT_NAME "07654"
-    PLUGIN_NAME "#07654"
+    PRODUCT_NAME "07654 v2"
+    PLUGIN_NAME "#07654 v2"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
@@ -40,12 +42,12 @@ juce_add_plugin(Synth07654
     VST3_CATEGORIES Instrument Synth)
 
 # Makefile builds drop a "#" from compiler definitions without a word, which leaves the plugin with no
-# name at all. So there the name goes to the compiler as "\04307654": in C++, \043 is the code of "#".
-# Xcode passes "#" through fine but drops the backslash (it would make the name "04307654"), so it keeps
-# the plain name. (juce_add_plugin above has already written "#07654" into the bundle's info files.)
+# name at all. So there the name goes to the compiler as "\04307654 v2": in C++, \043 is the code of "#".
+# Xcode passes "#" through fine but drops the backslash (it would make the name "04307654 v2"), so it keeps
+# the plain name. (juce_add_plugin above has already written "#07654 v2" into the bundle's info files.)
 # The GitHub build checks the name that comes out on Windows and Mac.
 if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
-    set_target_properties(Synth07654 PROPERTIES JUCE_PLUGIN_NAME "\\04307654")
+    set_target_properties(Synth07654 PROPERTIES JUCE_PLUGIN_NAME "\\04307654 v2")
 endif()
 
 # The source files; tests/CMakeLists.txt compiles the same list into the test program.

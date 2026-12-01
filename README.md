@@ -9,8 +9,12 @@ Built with JUCE 8.0.4. CMake downloads JUCE automatically the first time you bui
 ![#07654](docs/07654_screenshot.png)
 
 **About the name:** inside FL Studio the plugin is called **#07654**. A `#` in a file or folder name breaks paths,
-links and command lines, so everything on disk uses `07654`: the plugin file is `07654.vst3`, the downloads are
-`07654-Windows-VST3.zip` and `07654-macOS-VST3.zip`, and the CMake target is `Synth07654`.
+links and command lines, so everything on disk uses `07654`: the plugin file is `07654 v2.vst3`, the downloads are
+`07654-v2-Windows-VST3.zip` and `07654-v2-macOS-VST3.zip`, and the CMake target is `Synth07654`.
+
+**v2 and the first #07654:** this is **#07654 v2**, a separate plugin from the first #07654 (versions 1.x): its own
+name, file (`07654 v2.vst3` next to `07654.vst3`) and plugin code. Both can be installed at once; projects made with
+the first one keep opening with it.
 
 ---
 
@@ -134,10 +138,10 @@ When you open the folder, VS Code offers to install the recommended extensions: 
 3. When CMake Tools asks for a **kit**, pick **Visual Studio Build Tools 2022 Release - amd64**.
 4. At the bottom bar, set the build type to **Release**, then click **Build**.
    The first build takes a few minutes because it downloads and compiles JUCE.
-5. The plugin is at `build/Synth07654_artefacts/Release/VST3/07654.vst3`.
+5. The plugin is at `build/Synth07654_artefacts/Release/VST3/07654 v2.vst3`.
 
 The build also tries to copy the plugin to `C:\Program Files\Common Files\VST3`. That folder needs
-administrator rights: either start VS Code with **Run as administrator**, or copy `07654.vst3`
+administrator rights: either start VS Code with **Run as administrator**, or copy `07654 v2.vst3`
 there yourself. If the copy step makes the build fail, turn it off: add
 `"cmake.configureSettings": { "PLUGIN_COPY_AFTER_BUILD": "OFF" }` to `.vscode/settings.json`
 (or pass `-DPLUGIN_COPY_AFTER_BUILD=OFF` to cmake) and copy the plugin by hand.
@@ -146,24 +150,24 @@ The Visual C++ runtime is built into the plugin, so it loads on any Windows PC w
 
 ## Load it in FL Studio
 
-1. Copy the whole `07654.vst3` folder (it is a folder, not a single file) to
+1. Copy the whole `07654 v2.vst3` folder (it is a folder, not a single file) to
    `C:\Program Files\Common Files\VST3` (Windows) or `/Library/Audio/Plug-Ins/VST3` (Mac).
 2. **Options > Manage plugins**, make sure that folder is in the list, then **Find installed plugins**.
-3. In the **Channel rack**, click **+** and add **#07654** (by **V/O/I/D**). It is an instrument (a generator),
+3. In the **Channel rack**, click **+** and add **#07654 v2** (by **V/O/I/D**). It is an instrument (a generator),
    so it goes in the Channel rack, not on a mixer insert.
 
 Mac only: a plugin downloaded from GitHub is not signed, so macOS may block it. After copying, run
-`sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/07654.vst3"` in Terminal once.
+`sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/07654 v2.vst3"` in Terminal once.
 
 ## Build it on GitHub instead (no compiler needed)
 
 Push the folder to a GitHub repository. The workflow in `.github/workflows/build.yml` builds it on Windows and on Mac
-and runs the tests on Linux; download the VST3 from the run's **Artifacts** (`07654-VST3-Windows` or `07654-VST3-macOS`).
+and runs the tests on Linux; download the VST3 from the run's **Artifacts** (`07654-v2-VST3-Windows` or `07654-v2-VST3-macOS`).
 
 ## Publishing a release (download page)
 
 Every push to `main` builds everything, runs the tests and publishes a **Release** page with
-`07654-Windows-VST3.zip` and `07654-macOS-VST3.zip` (no login needed, never expires).
+`07654-v2-Windows-VST3.zip` and `07654-v2-macOS-VST3.zip` (no login needed, never expires).
 The release is named after `project(Synth07654 VERSION ...)` in `CMakeLists.txt`: change it (for example to `1.0.1`)
 to make a new release; otherwise the current release's downloads are replaced with the newest build.
 Pushing a tag such as `v1.0.1` works too.
@@ -180,12 +184,12 @@ samples, missing files, swapping samples while notes play), the DRIVE section (o
 note; steady level; MIX and GRIT; no clicks when switching), the 10-band EQ and the conversion of 5-band sessions,
 the worst case (16 voices x 8 unison with everything at maximum) and its CPU use, random
 automation with random MIDI, save/recall including sessions saved by an older version, and the editor; then it loads the
-built `07654.vst3` the way a host does and checks it again. On Linux (the GitHub workflow does this for you):
+built `07654 v2.vst3` the way a host does and checks it again. On Linux (the GitHub workflow does this for you):
 
 ```
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DPLUGIN_BUILD_TESTS=ON -DPLUGIN_COPY_AFTER_BUILD=OFF
 cmake --build build
-xvfb-run -a build/tests/Synth07654Tests_artefacts/Release/Synth07654Tests build/Synth07654_artefacts/Release/VST3/07654.vst3 editor.png
+xvfb-run -a build/tests/Synth07654Tests_artefacts/Release/Synth07654Tests "build/Synth07654_artefacts/Release/VST3/07654 v2.vst3" editor.png
 ```
 
 `SYNTH_QUICK=1` skips the long audio tests.

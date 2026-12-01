@@ -4,11 +4,11 @@
 #
 #   cmake -B build -DPLUGIN_BUILD_TESTS=ON -DPLUGIN_COPY_AFTER_BUILD=OFF
 #   cmake --build build --config Release
-#   build/tests/Synth07654Tests_artefacts/Release/Synth07654Tests  build/Synth07654_artefacts/Release/VST3/07654.vst3
+#   build/tests/Synth07654Tests_artefacts/Release/Synth07654Tests  "build/Synth07654_artefacts/Release/VST3/07654 v2.vst3"
 #
 # The program
 #   1. plays the synth directly through a series of stress tests, and
-#   2. loads the built 07654.vst3 like a host (FL Studio) would and checks it.
+#   2. loads the built "07654 v2.vst3" like a host (FL Studio) would and checks it.
 
 juce_add_console_app(Synth07654Tests PRODUCT_NAME "Synth07654Tests")
 

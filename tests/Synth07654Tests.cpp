@@ -1,5 +1,5 @@
 // #07654 test program: stress tests for the synth, and a host-style check of the built VST3.
-// Usage: Synth07654Tests ["path/to/07654.vst3"] [snapshot.png]
+// Usage: Synth07654Tests ["path/to/07654 v2.vst3"] [snapshot.png]
 // Exit code 0 = every test passed. SYNTH_QUICK=1 skips the long audio tests.
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -1090,7 +1090,7 @@ namespace
                   << "  version: " << d.version << "  instrument: " << (d.isInstrument ? "yes" : "no")
                   << "  ins/outs: " << d.numInputChannels << "/" << d.numOutputChannels << std::endl;
         check (d.isInstrument, "registered as an instrument");
-        check (d.name == "#07654", "plugin name is #07654");
+        check (d.name == "#07654 v2", "plugin name is #07654 v2");
         check (d.manufacturerName == "V/O/I/D", "company name is V/O/I/D");
         check (d.category.containsIgnoreCase ("Synth"), "category contains Synth");
         check (d.numInputChannels == 0, "no audio input");
