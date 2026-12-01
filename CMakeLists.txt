@@ -68,12 +68,17 @@ set(PLUGIN_DEFINITIONS
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
 
+# Images built into the plugin: the emblem (assets/logo.png, made by tools/logo.py from docs/logo_drawing.jpg)
+juce_add_binary_data(Synth07654Assets SOURCES assets/logo.png assets/logo_small.png)
+set_target_properties(Synth07654Assets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 target_sources(Synth07654 PRIVATE ${PLUGIN_SOURCES})
 target_compile_definitions(Synth07654 PUBLIC ${PLUGIN_DEFINITIONS})
 target_link_libraries(Synth07654
     PRIVATE
     juce::juce_audio_utils
     juce::juce_dsp
+    Synth07654Assets
     PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)

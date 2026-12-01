@@ -585,7 +585,7 @@ void SynthEditor::resized()
             k->slider.setBounds (knobArea);
             nameBox = r.withTrimmedTop (4).withHeight (62);
             // the emblem: far right of the MASTER title, beside the knob
-            logo.setBounds (p.bounds.getRight() - pad - 46, p.bounds.getY() + 4, 46, 92);
+            logo.setBounds (p.bounds.getRight() - pad - 56, p.bounds.getY() + 4, 56, 93);
             continue;
         }
         const int i = used[(size_t) k->panel]++;

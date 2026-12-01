@@ -1239,10 +1239,10 @@ int main (int argc, char* argv[])
     // SYNTH_LOGO=<file.png>: the emblem at the drawing's own size, to compare it with the drawing
     if (const auto logoTo = juce::SystemStats::getEnvironmentVariable ("SYNTH_LOGO", {}); logoTo.isNotEmpty())
     {
-        Logo logo;
-        logo.setColour (juce::Colour (0xff3a3a3a));   // pencil grey, as on the paper
-        logo.setBounds (0, 0, 580, 1140);
-        juce::Image img (juce::Image::RGB, 580, 1140, true);
+        Logo logo (true);
+        logo.setColour (juce::Colour (0xff6e6d6b));   // pencil grey, as on the paper
+        logo.setBounds (0, 0, 400, 666);
+        juce::Image img (juce::Image::RGB, 400, 666, true);
         juce::Graphics g (img);
         g.fillAll (juce::Colour (0xfff1ecdf));         // the paper
         logo.paintEntireComponent (g, false);
