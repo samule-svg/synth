@@ -34,9 +34,11 @@ jobs:
           name: 07654-VST3-Windows
           path: build/Synth07654_artefacts/Release/VST3/
 
-  # The plugin for FL Studio on Mac (Apple Silicon and Intel)
+  # The plugin for FL Studio on Mac (Apple Silicon and Intel: CMakeLists.txt builds one universal plugin
+  # for both, whatever Mac builds it). It builds on GitHub's Intel Macs, because their Apple Silicon Macs
+  # were too busy to take the job three times in a row.
   build-macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
