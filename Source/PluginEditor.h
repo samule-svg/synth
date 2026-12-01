@@ -3,6 +3,7 @@
 #include "PresetSystem.h"
 #include "LookAndFeel.h"
 #include "EqGraph.h"
+#include "Logo.h"
 #include <memory>
 #include <vector>
 
@@ -352,6 +353,7 @@ private:
     std::array<Knob, 3> bandKnobs;   // Freq, Gain and Q of the selected band
     int selectedBand = 1;
     juce::Rectangle<int> nameBox;    // where "#07654" in hex and binary is painted
+    Logo logo;                       // the emblem, at the far right of the MASTER title
 
     juce::TooltipWindow tooltips { this, 600 };
 

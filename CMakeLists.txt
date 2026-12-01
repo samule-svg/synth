@@ -60,6 +60,7 @@ set(PLUGIN_SOURCES
     Source/PresetSystem.h
     Source/LookAndFeel.h
     Source/EqGraph.h
+    Source/Logo.h
     Source/PluginEditor.h
     Source/PluginEditor.cpp)
 set(PLUGIN_DEFINITIONS

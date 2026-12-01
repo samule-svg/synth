@@ -188,6 +188,8 @@ SynthEditor::SynthEditor (SynthProcessor& p)
 
     // ---- master
     addKnob ("master_volume", "VOLUME", PanelId::master);
+    logo.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (logo);
 
     // ---- presets
     presetBox.setTextWhenNothingSelected ("PRESETS");
@@ -582,6 +584,8 @@ void SynthEditor::resized()
             k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 16);
             k->slider.setBounds (knobArea);
             nameBox = r.withTrimmedTop (4).withHeight (62);
+            // the emblem: far right of the MASTER title, beside the knob
+            logo.setBounds (p.bounds.getRight() - pad - 46, p.bounds.getY() + 4, 46, 92);
             continue;
         }
         const int i = used[(size_t) k->panel]++;

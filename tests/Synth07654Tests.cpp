@@ -1236,6 +1236,23 @@ int main (int argc, char* argv[])
 
     const bool quick = juce::SystemStats::getEnvironmentVariable ("SYNTH_QUICK", {}).isNotEmpty();
 
+    // SYNTH_LOGO=<file.png>: the emblem at the drawing's own size, to compare it with the drawing
+    if (const auto logoTo = juce::SystemStats::getEnvironmentVariable ("SYNTH_LOGO", {}); logoTo.isNotEmpty())
+    {
+        Logo logo;
+        logo.setColour (juce::Colour (0xff3a3a3a));   // pencil grey, as on the paper
+        logo.setBounds (0, 0, 580, 1140);
+        juce::Image img (juce::Image::RGB, 580, 1140, true);
+        juce::Graphics g (img);
+        g.fillAll (juce::Colour (0xfff1ecdf));         // the paper
+        logo.paintEntireComponent (g, false);
+        auto f = juce::File::getCurrentWorkingDirectory().getChildFile (logoTo);
+        f.deleteFile();
+        juce::FileOutputStream out (f);
+        juce::PNGImageFormat().writeImageToStream (img, out);
+        return 0;
+    }
+
     if (const auto renderTo = juce::SystemStats::getEnvironmentVariable ("SYNTH_RENDER", {}); renderTo.isNotEmpty())
     {
         renderPresets (juce::File::getCurrentWorkingDirectory().getChildFile (renderTo));
