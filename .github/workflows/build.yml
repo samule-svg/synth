@@ -34,36 +34,6 @@ jobs:
           name: 07654-v2-VST3-Windows
           path: build/Synth07654_artefacts/Release/VST3/
 
-  # The plugin for FL Studio on Mac (Apple Silicon and Intel: CMakeLists.txt builds one universal plugin
-  # for both, whatever Mac builds it). It builds on GitHub's Intel Macs, because their Apple Silicon Macs
-  # were too busy to take the job three times in a row.
-  build-macos:
-    runs-on: macos-15-intel
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Configure
-        run: cmake -B build -G Xcode -DPLUGIN_COPY_AFTER_BUILD=OFF
-
-      - name: Build
-        run: cmake --build build --config Release
-
-      - name: Check the plugin name
-        run: |
-          info="build/Synth07654_artefacts/Release/VST3/07654 v2.vst3/Contents/Resources/moduleinfo.json"
-          grep '"Name"' "$info" || find build/Synth07654_artefacts/Release/VST3 -maxdepth 4
-          grep -q '"Name": "#07654 v2"' "$info"
-
-      - name: Zip VST3 (keeps the bundle intact)
-        run: cd build/Synth07654_artefacts/Release/VST3 && ditto -c -k --keepParent "07654 v2.vst3" 07654-v2-macOS.zip
-
-      - name: Upload VST3
-        uses: actions/upload-artifact@v4
-        with:
-          name: 07654-v2-VST3-macOS
-          path: build/Synth07654_artefacts/Release/VST3/07654-v2-macOS.zip
-
   # Builds the plugin and the test program on Linux (one build, one JUCE download) and runs the tests
   test:
     runs-on: ubuntu-latest
@@ -96,12 +66,10 @@ jobs:
           name: editor-snapshot
           path: editor.png
 
-  # Every push to main (or a version tag) publishes a Release page with the downloads,
+  # Every push to main (or a version tag) publishes a Release page with the Windows download,
   # which anyone can download without logging in and which never expires.
   # The release is named after the VERSION in CMakeLists.txt: bump it to make a new release,
-  # otherwise the downloads of the current release are replaced with the newest build.
-  # It is published as soon as Windows and the tests are done; the Mac download is added by the next job
-  # when the Mac build finishes (GitHub's Mac machines are sometimes all busy for a long time).
+  # otherwise the download of the current release is replaced with the newest build.
   release:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: [build-windows, test]
@@ -147,34 +115,6 @@ jobs:
             **Windows (FL Studio):** download `07654-v2-Windows-VST3.zip`, unzip it and copy the `07654 v2.vst3` folder to
             `C:\Program Files\Common Files\VST3`. In FL Studio: Options > Manage plugins > Find installed plugins,
             then add **#07654 v2** from the instrument list (Channel rack > + ).
-
-            **Mac:** download `07654-v2-macOS-VST3.zip`, unzip it and copy `07654 v2.vst3` to `/Library/Audio/Plug-Ins/VST3`,
-            then run once in Terminal: `sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/07654 v2.vst3"`
           files: |
             07654-v2-Windows-VST3.zip
 
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
-
-  # Adds the Mac download to the release above
-  release-macos:
-    needs: [build-macos, release]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download the Mac build
-        uses: actions/download-artifact@v4
-        with:
-          name: 07654-v2-VST3-macOS
-          path: artifacts
-
-      - name: Name the zip
-        run: cp artifacts/07654-v2-macOS.zip 07654-v2-macOS-VST3.zip
-
-      - name: Add it to the release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.release.outputs.tag }}
-          files: |
-            07654-v2-macOS-VST3.zip

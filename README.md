@@ -10,7 +10,7 @@ Built with JUCE 8.0.4. CMake downloads JUCE automatically the first time you bui
 
 **About the name:** inside FL Studio the plugin is called **#07654**. A `#` in a file or folder name breaks paths,
 links and command lines, so everything on disk uses `07654`: the plugin file is `07654 v2.vst3`, the downloads are
-`07654-v2-Windows-VST3.zip` and `07654-v2-macOS-VST3.zip`, and the CMake target is `Synth07654`.
+`07654-v2-Windows-VST3.zip`, and the CMake target is `Synth07654`.
 
 **v2 and the first #07654:** this is **#07654 v2**, a separate plugin from the first #07654 (versions 1.x): its own
 name, file (`07654 v2.vst3` next to `07654.vst3`) and plugin code. Both can be installed at once; projects made with
@@ -104,7 +104,7 @@ Read and edit them in this order: each file only depends on the ones above it.
 | 15 | `tools/presets.py` | Python | Generates `Source/Presets.h` (only needed to change the presets) |
 | 16 | `tools/logo.py`, `docs/logo_drawing.jpg`, `assets/logo*.png` | Python | Lifts the emblem's pencil strokes off the photo of the drawing (removes paper, lighting and ruled lines) |
 | 17 | `tests/CMakeLists.txt`, `tests/Synth07654Tests.cpp` | CMake + C++ | Test program: plays the synth through stress tests and loads the built VST3 like a host |
-| 18 | `.github/workflows/build.yml` | YAML | Builds the Windows and Mac VST3 on GitHub, runs the tests, publishes the downloads |
+| 18 | `.github/workflows/build.yml` | YAML | Builds the Windows VST3 on GitHub, runs the tests, publishes the download |
 | 19 | `.vscode/extensions.json`, `.vscode/settings.json` | JSON | VS Code suggests the right extensions and sets up CMake |
 | 20 | `docs/07654_screenshot.png` | - | Screenshot of the plugin |
 
@@ -156,18 +156,21 @@ The Visual C++ runtime is built into the plugin, so it loads on any Windows PC w
 3. In the **Channel rack**, click **+** and add **#07654 v2** (by **V/O/I/D**). It is an instrument (a generator),
    so it goes in the Channel rack, not on a mixer insert.
 
-Mac only: a plugin downloaded from GitHub is not signed, so macOS may block it. After copying, run
+Mac (only when you build it yourself on a Mac; the GitHub build makes Windows only): the plugin is not signed,
+so macOS may block it. After copying, run
 `sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/07654 v2.vst3"` in Terminal once.
 
 ## Build it on GitHub instead (no compiler needed)
 
-Push the folder to a GitHub repository. The workflow in `.github/workflows/build.yml` builds it on Windows and on Mac
-and runs the tests on Linux; download the VST3 from the run's **Artifacts** (`07654-v2-VST3-Windows` or `07654-v2-VST3-macOS`).
+Push the folder to a GitHub repository. The workflow in `.github/workflows/build.yml` builds it on Windows
+and runs the tests on Linux; download the VST3 from the run's **Artifacts** (`07654-v2-VST3-Windows`).
+(There is no Mac build on GitHub: their Mac machines were too often unavailable. On a Mac, build it yourself with
+CMake as above; it makes one plugin for Apple Silicon and Intel.)
 
 ## Publishing a release (download page)
 
 Every push to `main` builds everything, runs the tests and publishes a **Release** page with
-`07654-v2-Windows-VST3.zip` and `07654-v2-macOS-VST3.zip` (no login needed, never expires).
+`07654-v2-Windows-VST3.zip` (no login needed, never expires).
 The release is named after `project(Synth07654 VERSION ...)` in `CMakeLists.txt`: change it (for example to `1.0.1`)
 to make a new release; otherwise the current release's downloads are replaced with the newest build.
 Pushing a tag such as `v1.0.1` works too.
@@ -247,7 +250,7 @@ What was kept from TAR PIT, and what was changed so it does not cause trouble la
 - **One build for plugin and tests.** The tests are part of the main CMake project (one JUCE download, the same
   source list and compiler settings), so they always test exactly what ships.
 - **The `#` in the name** is handled in `CMakeLists.txt` (see the comment there), and the GitHub build checks that the
-  name arrived as `#07654` on Windows and Mac.
+  name arrived as `#07654 v2` on Windows.
 - **Nothing on the audio thread allocates or locks**: voices, the held-key list and scratch buffers are all made in
   `prepareToPlay`; knobs are smoothed so automation never clicks; stolen voices fade out over 4 ms.
 - **Mod wheel, pitch bend and sustain pedal in VST3** arrive through hidden "MIDI CC" parameters that JUCE adds
