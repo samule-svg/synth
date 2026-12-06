@@ -56,6 +56,7 @@ set(PLUGIN_SOURCES
     Source/Sampler.h
     Source/SynthVoice.h
     Source/Distortion.h
+    Source/Reynolds.h
     Source/PluginProcessor.h
     Source/PluginProcessor.cpp
     Source/Presets.h

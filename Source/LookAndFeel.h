@@ -49,14 +49,6 @@ public:
         setColour (juce::TooltipWindow::textColourId, VoidColours::text);
     }
 
-    // value read-outs under the knobs: small, so many knobs fit side by side
-    juce::Label* createSliderTextBox (juce::Slider& slider) override
-    {
-        auto* l = LookAndFeel_V4::createSliderTextBox (slider);
-        l->setFont (juce::FontOptions (11.0f));
-        return l;
-    }
-
     juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override
     {
         return juce::FontOptions (juce::jmin (12.0f, (float) buttonHeight * 0.6f), juce::Font::bold);

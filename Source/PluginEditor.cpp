@@ -23,7 +23,8 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     panels = { { { "OSC 1", gold, 5, {} }, { "OSC 2", sky, 5, {} }, { "UNISON  /  SUB  /  NOISE", jade, 5, {} },
                  { "VOICE", violet, 4, {} }, { "FILTER", amber, 6, {} }, { "FILTER ENVELOPE", sand, 4, {} },
                  { "AMP ENVELOPE", teal, 4, {} }, { "LFO", rose, 5, {} }, { "SAMPLER", ice, 8, {} },
-                 { "DRIVE", fire, 6, {} }, { "MASTER", silver, 1, {} } } };
+                 { "DRIVE", fire, 6, {} }, { "REYNOLDS", FlowGraph::colourOf (Reynolds::Regime::laminar), 3, {} },
+                 { "MASTER", silver, 1, {} } } };
 
     auto& s = processor.apvts;
 
@@ -186,6 +187,24 @@ SynthEditor::SynthEditor (SynthProcessor& p)
                                                                [this] (float v) { infernoLit = v > 0.5f; repaint(); });
     infernoGlow->sendInitialUpdate();
 
+    // ---- REYNOLDS
+    addKnob ("re_number", "RE",    PanelId::reynolds);
+    addKnob ("re_depth",  "DEPTH", PanelId::reynolds);
+    addKnob ("re_speed",  "SPEED", PanelId::reynolds);
+    knobs[knobs.size() - 3]->slider.setTooltip ("Reynolds number: below 2,300 laminar (smooth), 2,300 to 4,000 transitional (bursts), "
+                                                "above 4,000 turbulent (chaotic)");
+    knobs[knobs.size() - 2]->slider.setTooltip ("Depth: how far the flow can move the pitch, in cents");
+    knobs[knobs.size() - 1]->slider.setTooltip ("Speed: the flow velocity (how fast it moves)");
+    flowGraph = std::make_unique<FlowGraph> (processor);
+    flowGraph->onRegimeChange = [this] (Reynolds::Regime r) { setRegime (r); };
+    addAndMakeVisible (*flowGraph);
+    reynoldsOn.setButtonText ("ON");
+    reynoldsOn.setClickingTogglesState (true);
+    reynoldsOn.setTooltip ("Reynolds on/off");
+    addAndMakeVisible (reynoldsOn);
+    reynoldsOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "re_on", reynoldsOn);
+    setRegime (Reynolds::regimeOf (s.getRawParameterValue ("re_number")->load()));
+
     // ---- master
     addKnob ("master_volume", "VOLUME", PanelId::master);
     logo.setInterceptsMouseClicks (false, false);
@@ -254,7 +273,7 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     {
         auto& k = bandKnobs[i];
         k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        k.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 18);
+        k.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 58, 18);
         k.slider.setColour (juce::Slider::textBoxTextColourId, VoidColours::text);
         k.slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
         addAndMakeVisible (k.slider);
@@ -397,6 +416,21 @@ void SynthEditor::chooseSampleFiles()
                               for (const auto& f : fc.getResults()) files.add (f.getFullPathName());
                               safe->loadIntoSampler (audioFilesIn (files));
                           });
+}
+
+// The REYNOLDS panel takes the regime's colour: its title, knobs and ON button
+void SynthEditor::setRegime (Reynolds::Regime r)
+{
+    const auto c = FlowGraph::colourOf (r);
+    panels[(size_t) reynolds].colour = c;
+    for (auto& k : knobs)
+        if (k->panel == reynolds)
+        {
+            k->slider.setColour (juce::Slider::rotarySliderFillColourId, c);
+            k->slider.repaint();
+        }
+    reynoldsOn.setColour (juce::TextButton::buttonOnColourId, c);
+    repaint (panels[(size_t) reynolds].bounds);
 }
 
 void SynthEditor::choosePreset (int index)
@@ -569,10 +603,16 @@ void SynthEditor::resized()
         sampleView->setBounds (left);
     }
 
-    // ---- bottom: EQ on the left, master on the right
+    // ---- bottom: EQ on the left, then REYNOLDS, then master on the right
     const int masterW = 220;
     auto& mp = panels[(size_t) master];
     mp.bounds = { getWidth() - margin - masterW, bottomTop, masterW, getHeight() - margin - bottomTop };
+    const int reynoldsW = panels[(size_t) reynolds].numKnobs * cell + 2 * pad;
+    auto& rp = panels[(size_t) reynolds];
+    rp.bounds = { mp.bounds.getX() - gap - reynoldsW, bottomTop, reynoldsW, mp.bounds.getHeight() };
+    reynoldsOn.setBounds (rp.bounds.getRight() - pad - 34, rp.bounds.getY() + 4, 34, 16);
+    // the graph sits under the knobs
+    flowGraph->setBounds (rp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + 88 + 4));
 
     // ---- knobs, in their panels, left to right
     std::array<int, numPanels> used {};
@@ -591,6 +631,14 @@ void SynthEditor::resized()
             logo.setBounds (p.bounds.getRight() - pad - 56, p.bounds.getY() + 4, 56, 93);
             continue;
         }
+        if (k->panel == reynolds)   // no button row: the knobs right under the title, the graph under them
+        {
+            const int i = used[(size_t) k->panel]++;
+            auto r = juce::Rectangle<int> (p.bounds.getX() + pad + i * cell, p.bounds.getY() + titleH + 8, cell, 88);
+            k->label.setBounds (r.removeFromTop (13));
+            k->slider.setBounds (r);
+            continue;
+        }
         const int i = used[(size_t) k->panel]++;
         const int x0 = k->panel == sampler ? p.bounds.getRight() - pad - p.numKnobs * cell : p.bounds.getX() + pad;   // sampler knobs sit on the right
         auto r = juce::Rectangle<int> (x0 + i * cell, p.bounds.getY() + titleH + 8 + buttonRowH + 6,
@@ -600,17 +648,17 @@ void SynthEditor::resized()
     }
 
     // ---- output EQ: graph with the band strip under it
-    auto body = juce::Rectangle<int> (margin, bottomTop, getWidth() - 2 * margin - masterW - gap, getHeight() - margin - bottomTop);
+    auto body = juce::Rectangle<int> (margin, bottomTop, rp.bounds.getX() - gap - margin, getHeight() - margin - bottomTop);
     auto strip = body.removeFromBottom (54);
     eqGraph.setBounds (body.withTrimmedBottom (4));
     auto row = strip.withTrimmedTop (14).withHeight (28);
-    eqOnButton.setBounds (row.removeFromLeft (44));
-    row.removeFromLeft (6);
-    eqFlatButton.setBounds (row.removeFromLeft (52));
-    row.removeFromLeft (14);
-    for (auto& bb : bandButtons) { bb.setBounds (row.removeFromLeft (26)); row.removeFromLeft (3); }
+    eqOnButton.setBounds (row.removeFromLeft (42));
+    row.removeFromLeft (4);
+    eqFlatButton.setBounds (row.removeFromLeft (48));
     row.removeFromLeft (8);
-    bandLabel.setBounds (row.removeFromLeft (124));
+    for (auto& bb : bandButtons) { bb.setBounds (row.removeFromLeft (27)); row.removeFromLeft (2); }
+    row.removeFromLeft (6);
+    bandLabel.setBounds (row.removeFromLeft (84));
     const int knobCellW = row.getWidth() / (int) bandKnobs.size();
     for (auto& k : bandKnobs)
     {

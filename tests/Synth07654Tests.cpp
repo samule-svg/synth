@@ -160,7 +160,7 @@ namespace
 
     int countParameters()
     {
-        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 9 + 4 + 1 + 1 + VoidEq::numBands * 3;
+        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 9 + 4 + 4 + 1 + 1 + VoidEq::numBands * 3;
     }
 
     // ------------------------------------------------------------------
@@ -900,6 +900,111 @@ namespace
     }
 
     // ------------------------------------------------------------------
+    // REYNOLDS: the pitch of a sine, cycle by cycle, in cents away from its note
+    std::vector<double> pitchTrack (const std::vector<float>& x, double sr, double nominal, size_t from)
+    {
+        std::vector<double> cents;
+        double last = -1.0;
+        for (size_t i = from + 1; i < x.size(); ++i)
+            if (x[i - 1] < 0.0f && x[i] >= 0.0f)
+            {
+                const double t = (double) (i - 1) + x[i - 1] / (x[i - 1] - x[i]);
+                if (last >= 0.0) cents.push_back (1200.0 * std::log2 (sr / (t - last) / nominal));
+                last = t;
+            }
+        return cents;
+    }
+
+    struct FlowStats { double spread = 0.0, roughness = 0.0, turbulentShare = 0.0; };
+
+    // spread: how far the pitch wanders (cents); roughness: how jagged it is from cycle to cycle;
+    // turbulentShare: the share of quarter-seconds in which it moves a lot
+    FlowStats flowStats (const std::vector<double>& c, double cyclesPerSecond)
+    {
+        FlowStats f;
+        double mean = 0.0; for (auto v : c) mean += v; mean /= (double) c.size();
+        for (auto v : c) f.spread += (v - mean) * (v - mean);
+        f.spread = std::sqrt (f.spread / (double) c.size());
+        for (size_t i = 1; i < c.size(); ++i) f.roughness += (c[i] - c[i - 1]) * (c[i] - c[i - 1]);
+        f.roughness = std::sqrt (f.roughness / (double) (c.size() - 1));
+        const size_t w = (size_t) (cyclesPerSecond * 0.25);
+        int busy = 0, windows = 0;
+        for (size_t a = 0; a + w < c.size(); a += w, ++windows)
+        {
+            double r = 0.0;
+            for (size_t i = a + 1; i < a + w; ++i) r += std::abs (c[i] - c[i - 1]);
+            busy += r / (double) w > 0.25 ? 1 : 0;   // a jagged quarter-second (laminar flow moves about 0.07 ct per cycle)
+        }
+        f.turbulentShare = windows > 0 ? (double) busy / windows : 0.0;
+        return f;
+    }
+
+    void testReynolds()
+    {
+        section ("REYNOLDS: laminar, transitional, turbulent pitch");
+        check (Reynolds::regimeOf (2299.0f) == Reynolds::Regime::laminar && Reynolds::regimeOf (2300.0f) == Reynolds::Regime::transitional
+               && Reynolds::regimeOf (3999.0f) == Reynolds::Regime::transitional && Reynolds::regimeOf (4000.0f) == Reynolds::Regime::turbulent,
+               "regimes change at Re 2300 and 4000");
+        check (Reynolds::intermittency (2300.0f) < 0.001f && Reynolds::intermittency (4000.0f) > 0.999f
+               && Reynolds::intermittency (3000.0f) > 0.2f && Reynolds::intermittency (3000.0f) < 0.8f,
+               "intermittency goes from 0 at Re 2300 to 1 at Re 4000");
+
+        const double sr = 48000.0, seconds = 12.0, f0 = 220.0;
+        auto play = [&] (float re, bool on, std::vector<float>* graph = nullptr)
+        {
+            auto p = makeProcessor (1, sr, 256);
+            makeSine (p->apvts);
+            setParam (p->apvts, "re_on", on ? 1.0f : 0.0f);
+            setParam (p->apvts, "re_number", re);
+            setParam (p->apvts, "re_depth", 50.0f);
+            std::vector<float> cap;
+            const auto st = run (*p, 1, sr, 256, seconds, { { 57, 1.0f, 0.0, 100.0 } }, {}, &cap);
+            check (st.finite && st.peak <= 1.0001f, "bounded at Re " + juce::String (re));
+            if (graph != nullptr)
+            {
+                graph->resize (400);
+                p->getFlow().readHistory (graph->data(), 400);
+            }
+            return cap;
+        };
+
+        const auto plain = play (50000.0f, false);
+        auto p0 = makeProcessor (1, sr, 256); makeSine (p0->apvts);
+        std::vector<float> reference;
+        run (*p0, 1, sr, 256, seconds, { { 57, 1.0f, 0.0, 100.0 } }, {}, &reference);
+        check (plain == reference, "REYNOLDS off: the sound is bit-identical to no section, whatever its knobs say");
+
+        std::vector<float> graph;
+        const auto lam = flowStats (pitchTrack (play (1000.0f, true), sr, f0, (size_t) sr), f0);
+        const auto tra = flowStats (pitchTrack (play (3100.0f, true), sr, f0, (size_t) sr), f0);
+        const auto tur = flowStats (pitchTrack (play (8000.0f, true, &graph), sr, f0, (size_t) sr), f0);
+        const auto hot = flowStats (pitchTrack (play (100000.0f, true), sr, f0, (size_t) sr), f0);
+        auto show = [] (const char* name, const FlowStats& f)
+        {
+            std::cout << "  " << juce::String (name).paddedRight (' ', 22) << " spread " << juce::String (f.spread, 1) << " ct, roughness "
+                      << juce::String (f.roughness, 2) << " ct per cycle, turbulent " << juce::String (f.turbulentShare * 100.0, 0) << " % of the time" << std::endl;
+        };
+        show ("laminar (Re 1,000)", lam);
+        show ("transitional (Re 3,100)", tra);
+        show ("turbulent (Re 8,000)", tur);
+        show ("turbulent (Re 100,000)", hot);
+
+        check (lam.spread > 2.0 && lam.spread < 15.0, "laminar: the pitch drifts gently");
+        check (lam.turbulentShare < 0.05, "laminar: never turbulent");
+        check (lam.roughness < 0.6, "laminar: smooth");
+        check (tur.turbulentShare > 0.9, "turbulent: turbulent all the time");
+        check (tur.roughness > lam.roughness * 3.0 && tur.spread > lam.spread * 1.5, "turbulent: rougher and wider than laminar");
+        check (tra.turbulentShare > 0.15 && tra.turbulentShare < 0.85, "transitional: turbulent only part of the time (bursts)");
+        check (hot.spread > tur.spread * 1.15, "higher Re: stronger turbulence");
+
+        // the graph shows the same pitch the sound has
+        double gmin = 1e9, gmax = -1e9;
+        for (auto v : graph) { gmin = juce::jmin (gmin, (double) v); gmax = juce::jmax (gmax, (double) v); }
+        std::cout << "  graph (Re 8,000, last 2 s): " << juce::String (gmin, 1) << " to " << juce::String (gmax, 1) << " ct" << std::endl;
+        check (gmax - gmin > 10.0 && gmax <= 50.01 && gmin >= -50.01, "the graph follows the flow, within the depth");
+    }
+
+    // ------------------------------------------------------------------
     void testEq()
     {
         section ("Output EQ: 10 bands, and 5-band sessions converted");
@@ -1071,6 +1176,22 @@ namespace
                 juce::FileOutputStream out (snapshot);
                 juce::PNGImageFormat().writeImageToStream (img, out);
                 std::cout << "  snapshot: " << snapshot.getFullPathName() << std::endl;
+
+                // and the REYNOLDS panel in each flow regime (next to the snapshot: ...-laminar.png and so on)
+                setParam (p->apvts, "re_on", 1.0f);
+                setParam (p->apvts, "re_depth", 50.0f);
+                for (auto [re, name] : { std::pair<float, const char*> { 1000.0f, "laminar" }, { 3100.0f, "transitional" }, { 12000.0f, "turbulent" } })
+                {
+                    setParam (p->apvts, "re_number", re);
+                    run (*p, 2, 48000.0, 512, 2.6, chord (3.0));
+                    for (int i = 0; i < 4; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+                    auto shot = ed->createComponentSnapshot (ed->getLocalBounds());
+                    auto f = snapshot.getSiblingFile (snapshot.getFileNameWithoutExtension() + "-" + name + ".png");
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (shot, o);
+                }
+                setParam (p->apvts, "re_on", 0.0f);
             }
         }
     }
@@ -1272,6 +1393,7 @@ int main (int argc, char* argv[])
         testSilence();
         testSampler();
         testDrive();
+        testReynolds();
         testEq();
     }
     testState();

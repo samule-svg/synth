@@ -267,6 +267,97 @@ private:
     int dragging = -1;
 };
 
+// REYNOLDS: a live graph of the pitch the flow is making (the last couple of seconds), with the regime's name.
+// Its colour follows the regime: blue laminar, amber transitional, red turbulent.
+class FlowGraph : public juce::Component, private juce::Timer
+{
+public:
+    static juce::Colour colourOf (Reynolds::Regime r)
+    {
+        return r == Reynolds::Regime::laminar ? juce::Colour (0xff6aaee6)
+             : r == Reynolds::Regime::transitional ? juce::Colour (0xfff0b545) : juce::Colour (0xffff4a3d);
+    }
+
+    explicit FlowGraph (SynthProcessor& p) : processor (p)
+    {
+        re = p.apvts.getRawParameterValue ("re_number");
+        depth = p.apvts.getRawParameterValue ("re_depth");
+        on = p.apvts.getRawParameterValue ("re_on");
+        startTimerHz (30);
+    }
+
+    std::function<void (Reynolds::Regime)> onRegimeChange;   // the editor re-colours the panel
+    Reynolds::Regime getRegime() const { return regime; }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const auto colour = colourOf (regime);
+        const bool active = on->load() > 0.5f;
+        g.setColour (juce::Colour (0xff17181b));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (colour.withAlpha (0.5f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+
+        // the regime's name, and the Reynolds number
+        auto top = r.reduced (6.0f, 2.0f).removeFromTop (16.0f);
+        g.setColour (colour);
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.drawText (Reynolds::regimeName (regime), top, juce::Justification::centredLeft, false);
+        g.setColour (VoidColours::textDim);
+        g.setFont (juce::FontOptions (10.0f));
+        const int n = juce::roundToInt (re->load());
+        g.drawText ("Re " + (n >= 1000 ? juce::String (n / 1000) + "," + juce::String (n % 1000).paddedLeft ('0', 3) : juce::String (n)),
+                    top, juce::Justification::centredRight, false);
+
+        // the pitch over time: centre line = in tune, top and bottom = +-DEPTH
+        auto plot = r.reduced (4.0f).withTrimmedTop (16.0f);
+        g.setColour (juce::Colour (0xff2a2c31));
+        g.drawHorizontalLine ((int) plot.getCentreY(), plot.getX(), plot.getRight());
+        float values[count];
+        processor.getFlow().readHistory (values, count);
+        const float range = juce::jmax (1.0f, depth->load());
+        juce::Path trace;
+        for (int i = 0; i < count; ++i)
+        {
+            const float x = plot.getX() + plot.getWidth() * (float) i / (float) (count - 1);
+            const float y = plot.getCentreY() - juce::jlimit (-1.0f, 1.0f, values[i] / range) * plot.getHeight() * 0.48f;
+            i == 0 ? trace.startNewSubPath (x, y) : trace.lineTo (x, y);
+        }
+        auto fill = trace;
+        fill.lineTo (plot.getRight(), plot.getCentreY());
+        fill.lineTo (plot.getX(), plot.getCentreY());
+        fill.closeSubPath();
+        g.setColour (colour.withAlpha (active ? 0.18f : 0.07f));
+        g.fillPath (fill);
+        g.setColour (colour.withAlpha (active ? 1.0f : 0.4f));
+        g.strokePath (trace, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        if (! active)
+        {
+            g.setColour (VoidColours::textDim.withAlpha (0.8f));
+            g.setFont (juce::FontOptions (10.0f));
+            g.drawText ("OFF", plot, juce::Justification::bottomRight, false);
+        }
+    }
+
+private:
+    void timerCallback() override
+    {
+        const auto now = Reynolds::regimeOf (re->load());
+        if (now != regime)
+        {
+            regime = now;
+            if (onRegimeChange) onRegimeChange (regime);
+        }
+        repaint();
+    }
+
+    static constexpr int count = 400;   // 2 s at 200 values per second
+    SynthProcessor& processor;
+    std::atomic<float> *re = nullptr, *depth = nullptr, *on = nullptr;
+    Reynolds::Regime regime = Reynolds::Regime::laminar;
+};
+
 class SynthEditor : public juce::AudioProcessorEditor,
                     public juce::FileDragAndDropTarget,
                     private juce::ValueTree::Listener,
@@ -289,7 +380,7 @@ public:
 
 private:
     // the panels on screen, left to right, top to bottom
-    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, master, numPanels };
+    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, master, numPanels };
     struct Panel { const char* title; juce::Colour colour; int numKnobs; juce::Rectangle<int> bounds; };
 
     struct Knob
@@ -338,6 +429,12 @@ private:
     juce::TextButton driveOn, infernoButton { "INFERNO" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> driveOnAttachment, infernoAttachment;
     std::unique_ptr<juce::ParameterAttachment> infernoGlow;   // repaints the DRIVE panel's glow
+
+    // REYNOLDS
+    void setRegime (Reynolds::Regime);
+    std::unique_ptr<FlowGraph> flowGraph;
+    juce::TextButton reynoldsOn;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> reynoldsOnAttachment;
     bool infernoLit = false;
 
     // header: preset browser

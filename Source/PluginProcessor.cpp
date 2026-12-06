@@ -162,6 +162,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthProcessor::createLayout
         l.add (std::make_unique<juce::AudioParameterBool> (id ("dist_inferno"), "Drive Inferno", false));
     }
 
+    // ---- REYNOLDS: how chaotic the pitch is (laminar, transitional, turbulent)
+    {
+        R re (Reynolds::minRe, Reynolds::maxRe, 1.0f);
+        re.setSkewForCentre (3162.0f);   // even on a log scale: 100 .. 100 000 with 3162 in the middle
+        R speed (0.1f, 10.0f, 0.001f);
+        speed.setSkewForCentre (1.0f);
+        l.add (std::make_unique<juce::AudioParameterBool> (id ("re_on"), "Reynolds On", false));
+        l.add (std::make_unique<P> (id ("re_number"), "Reynolds Number", re, 1500.0f,
+                   Attr().withStringFromValueFunction ([] (float v, int)
+                         {
+                             const int n = juce::roundToInt (v);
+                             return n >= 1000 ? juce::String (n / 1000) + "," + juce::String (n % 1000).paddedLeft ('0', 3) : juce::String (n);
+                         })
+                         .withValueFromStringFunction ([] (const juce::String& t) { return t.removeCharacters (", ").getFloatValue(); })));
+        l.add (std::make_unique<P> (id ("re_depth"), "Reynolds Depth", R (0.0f, 200.0f, 0.1f), 30.0f, unit ("ct", 0)));
+        l.add (std::make_unique<P> (id ("re_speed"), "Reynolds Speed", speed, 1.0f,
+                   Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 2) + "x"; })
+                         .withValueFromStringFunction ([] (const juce::String& t) { return t.getFloatValue(); })));
+    }
+
     // ---- voicing
     l.add (std::make_unique<juce::AudioParameterChoice> (id ("voice_mode"), "Voice Mode", Choices::voiceModes, 0));
     l.add (std::make_unique<juce::AudioParameterInt> (id ("voice_count"), "Polyphony", 1, Synth::maxPolyphony, Synth::maxPolyphony));
@@ -229,6 +249,9 @@ SynthProcessor::SynthProcessor()
     distAggro = get ("dist_aggro");   distGrit = get ("dist_grit");     distTone = get ("dist_tone");
     distMix = get ("dist_mix");       distOutput = get ("dist_output"); distInferno = get ("dist_inferno");
 
+    reOn = get ("re_on");             reNumber = get ("re_number");     reDepth = get ("re_depth");
+    reSpeed = get ("re_speed");
+
     startTimerHz (2);
 
     eqOnPtr = get ("eq_on");
@@ -267,6 +290,7 @@ void SynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     outR.assign ((size_t) juce::jmax (samplesPerBlock, 2048), 0.0f);
     masterGain.assign (outL.size(), 0.0f);
     drive.prepare (sampleRate, (int) outL.size());
+    flow.prepare (sampleRate);
 
     heldCount = 0;
     monoSlot = -1;
@@ -524,6 +548,11 @@ void SynthProcessor::updateTick (int n)
     sm.loopStart = juce::jmin (smpLoopStart->load(), smpLoopEnd->load());   // the ends may be dragged past each other
     sm.loopEnd   = juce::jmax (smpLoopStart->load(), smpLoopEnd->load());
     sm.crossfade = smpXfade->load();
+
+    // REYNOLDS: the flow always moves (the editor shows it); it bends the pitch only when the section is on
+    const float flowSemis = flow.advance (n, reNumber->load(), reDepth->load(), reSpeed->load());
+    if (reOn->load() > 0.5f)
+        t.pitchMod += flowSemis;
 
     const float g = glide->load();
     t.glideK = g <= 0.0005f ? 1.0f : 1.0f - std::exp (-(float) n / (g / 4.6f * (float) sr));
