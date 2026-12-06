@@ -58,6 +58,7 @@ set(PLUGIN_SOURCES
     Source/Distortion.h
     Source/Reynolds.h
     Source/Fourier.h
+    Source/Lorentz.h
     Source/PluginProcessor.h
     Source/PluginProcessor.cpp
     Source/Presets.h

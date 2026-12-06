@@ -24,6 +24,7 @@ SynthEditor::SynthEditor (SynthProcessor& p)
                  { "VOICE", violet, 4, {} }, { "FILTER", amber, 6, {} }, { "FILTER ENVELOPE", sand, 4, {} },
                  { "AMP ENVELOPE", teal, 4, {} }, { "LFO", rose, 5, {} }, { "SAMPLER", ice, 8, {} },
                  { "DRIVE", fire, 6, {} }, { "REYNOLDS", FlowGraph::colourOf (Reynolds::Regime::laminar), 3, {} },
+                 { "\xce\xb3", BoostView::colourOf (Lorentz::Shift::none), 3, {} },   // γ, the Lorentz factor
                  { "FOURIER", FourierView::accent(), 4, {} }, { "MASTER", silver, 1, {} } } };
 
     auto& s = processor.apvts;
@@ -204,6 +205,24 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     addAndMakeVisible (reynoldsOn);
     reynoldsOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "re_on", reynoldsOn);
     setRegime (Reynolds::regimeOf (s.getRawParameterValue ("re_number")->load()));
+
+    // ---- γ: the Lorentz boost
+    addKnob ("lz_beta",  juce::String::fromUTF8 ("\xce\xb2"), PanelId::lorentz);   // β
+    addKnob ("lz_angle", juce::String::fromUTF8 ("\xce\xb8"), PanelId::lorentz);   // θ
+    addKnob ("lz_time",  "TIME", PanelId::lorentz);
+    knobs[knobs.size() - 3]->slider.setTooltip ("Speed of the source, as a fraction of the speed of light");
+    knobs[knobs.size() - 2]->slider.setTooltip (juce::String::fromUTF8 ("Direction of motion against the line of sight: 0\xc2\xb0 coming at you (blueshift), "
+                                                                         "180\xc2\xb0 going away (redshift), 90\xc2\xb0 passing across (time dilation only)"));
+    knobs[knobs.size() - 1]->slider.setTooltip ("How much of the source's clock is boosted too: envelopes, LFO, glide and the REYNOLDS flow");
+    boostView = std::make_unique<BoostView> (processor);
+    boostView->onShiftChange = [this] (Lorentz::Shift sh) { setShift (sh); };
+    addAndMakeVisible (*boostView);
+    lorentzOn.setButtonText ("ON");
+    lorentzOn.setClickingTogglesState (true);
+    lorentzOn.setTooltip ("Lorentz boost on/off");
+    addAndMakeVisible (lorentzOn);
+    lorentzOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "lz_on", lorentzOn);
+    setShift (Lorentz::shiftOf (Lorentz::doppler (s.getRawParameterValue ("lz_beta")->load(), s.getRawParameterValue ("lz_angle")->load())));
 
     // ---- FOURIER: the spectrum and the spectrogram of the output
     fourierView = std::make_unique<FourierView> (processor);
@@ -437,6 +456,21 @@ void SynthEditor::setRegime (Reynolds::Regime r)
     repaint (panels[(size_t) reynolds].bounds);
 }
 
+// The γ panel takes the colour of the shift: blue coming closer, red going away
+void SynthEditor::setShift (Lorentz::Shift sh)
+{
+    const auto c = BoostView::colourOf (sh);
+    panels[(size_t) lorentz].colour = c;
+    for (auto& k : knobs)
+        if (k->panel == lorentz)
+        {
+            k->slider.setColour (juce::Slider::rotarySliderFillColourId, c);
+            k->slider.repaint();
+        }
+    lorentzOn.setColour (juce::TextButton::buttonOnColourId, c);
+    repaint (panels[(size_t) lorentz].bounds);
+}
+
 void SynthEditor::choosePreset (int index)
 {
     if (index >= 0 && index < Presets::numPresets)
@@ -511,8 +545,9 @@ void SynthEditor::paint (juce::Graphics& g)
         g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
         g.setColour (p.colour);
         g.fillRect (r.getX() + 8.0f, r.getY() + (float) titleH + 3.0f, 18.0f, 2.0f);
-        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        g.drawText (p.title, p.bounds.getX() + 8, p.bounds.getY() + 4, p.bounds.getWidth() - 50, titleH, juce::Justification::centredLeft, false);
+        const auto title = juce::String::fromUTF8 (p.title);
+        g.setFont (juce::FontOptions (title.length() == 1 ? 17.0f : 11.0f, juce::Font::bold));   // γ: one letter, drawn larger
+        g.drawText (title, p.bounds.getX() + 8, p.bounds.getY() + 4, p.bounds.getWidth() - 50, titleH, juce::Justification::centredLeft, false);
     }
 
     // ---- INFERNO: the DRIVE panel glows
@@ -614,7 +649,7 @@ void SynthEditor::resized()
         sampleView->setBounds (left);
     }
 
-    // ---- bottom: EQ on the left, then REYNOLDS, FOURIER, and master on the right
+    // ---- bottom: EQ on the left, then REYNOLDS, γ, FOURIER, and master on the right
     const int masterW = 220;
     auto& mp = panels[(size_t) master];
     mp.bounds = { getWidth() - margin - masterW, bottomTop, masterW, getHeight() - margin - bottomTop };
@@ -624,7 +659,12 @@ void SynthEditor::resized()
     auto& fp = panels[(size_t) fourier];
     fp.bounds = { mp.bounds.getX() - gap - fourierW, bottomTop, fourierW, mp.bounds.getHeight() };
     fourierView->setBounds (fp.bounds.reduced (pad).withTrimmedTop (titleH + 8));
-    rp.bounds = { fp.bounds.getX() - gap - reynoldsW, bottomTop, reynoldsW, mp.bounds.getHeight() };
+    const int lorentzW = panels[(size_t) lorentz].numKnobs * cell + 2 * pad;
+    auto& lp = panels[(size_t) lorentz];
+    lp.bounds = { fp.bounds.getX() - gap - lorentzW, bottomTop, lorentzW, mp.bounds.getHeight() };
+    lorentzOn.setBounds (lp.bounds.getRight() - pad - 34, lp.bounds.getY() + 4, 34, 16);
+    boostView->setBounds (lp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + 88 + 4));
+    rp.bounds = { lp.bounds.getX() - gap - reynoldsW, bottomTop, reynoldsW, mp.bounds.getHeight() };
     reynoldsOn.setBounds (rp.bounds.getRight() - pad - 34, rp.bounds.getY() + 4, 34, 16);
     // the graph sits under the knobs
     flowGraph->setBounds (rp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + 88 + 4));
@@ -646,7 +686,7 @@ void SynthEditor::resized()
             logo.setBounds (p.bounds.getRight() - pad - 56, p.bounds.getY() + 4, 56, 93);
             continue;
         }
-        if (k->panel == reynolds)   // no button row: the knobs right under the title, the graph under them
+        if (k->panel == reynolds || k->panel == lorentz)   // no button row: the knobs right under the title, the graph under them
         {
             const int i = used[(size_t) k->panel]++;
             auto r = juce::Rectangle<int> (p.bounds.getX() + pad + i * cell, p.bounds.getY() + titleH + 8, cell, 88);

@@ -182,6 +182,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthProcessor::createLayout
                          .withValueFromStringFunction ([] (const juce::String& t) { return t.getFloatValue(); })));
     }
 
+    // ---- γ: a Lorentz boost (the relativistic Doppler effect)
+    {
+        l.add (std::make_unique<juce::AudioParameterBool> (id ("lz_on"), "Lorentz On", false));
+        l.add (std::make_unique<P> (id ("lz_beta"), "Lorentz Speed (v/c)", R (0.0f, Lorentz::maxBeta, 0.001f), 0.5f,
+                   Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 3) + " c"; })
+                         .withValueFromStringFunction ([] (const juce::String& t) { return t.getFloatValue(); })));
+        l.add (std::make_unique<P> (id ("lz_angle"), "Lorentz Angle", R (0.0f, 180.0f, 0.1f), 0.0f,
+                   Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("\xc2\xb0"); })
+                         .withValueFromStringFunction ([] (const juce::String& t) { return t.getFloatValue(); })));
+        l.add (std::make_unique<P> (id ("lz_time"), "Lorentz Time", R (0.0f, 100.0f, 0.1f), 100.0f, unit ("%", 0)));
+    }
+
     // ---- voicing
     l.add (std::make_unique<juce::AudioParameterChoice> (id ("voice_mode"), "Voice Mode", Choices::voiceModes, 0));
     l.add (std::make_unique<juce::AudioParameterInt> (id ("voice_count"), "Polyphony", 1, Synth::maxPolyphony, Synth::maxPolyphony));
@@ -251,6 +263,8 @@ SynthProcessor::SynthProcessor()
 
     reOn = get ("re_on");             reNumber = get ("re_number");     reDepth = get ("re_depth");
     reSpeed = get ("re_speed");
+    lzOn = get ("lz_on");             lzBeta = get ("lz_beta");         lzAngle = get ("lz_angle");
+    lzTime = get ("lz_time");
 
     startTimerHz (2);
 
@@ -292,6 +306,7 @@ void SynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     masterGain.assign (outL.size(), 0.0f);
     drive.prepare (sampleRate, (int) outL.size());
     flow.prepare (sampleRate);
+    boost.prepare (sampleRate);
 
     heldCount = 0;
     monoSlot = -1;
@@ -485,6 +500,11 @@ void SynthProcessor::updateTick (int n)
     const float k = 1.0f - std::exp (-(float) n / (0.02f * (float) sr));   // knobs glide over ~20 ms
     auto& t = tick;
 
+    // γ: the Lorentz boost. Every frequency is multiplied by the Doppler factor D; with TIME, the source's clock
+    // (envelopes, LFO, glide, the REYNOLDS flow) is heard at that rate too
+    const float logD = boost.advance (n, lzOn->load() > 0.5f, lzBeta->load(), lzAngle->load());
+    const float clock = std::exp (logD * lzTime->load() * 0.01f);   // 1 = normal time
+
     for (int o = 0; o < 2; ++o)
     {
         auto& os = t.osc[o];
@@ -509,12 +529,12 @@ void SynthProcessor::updateTick (int n)
     t.envAmount   = sEnvAmt.step (fltEnv->load(), k);
     t.keyTrack    = fltKey->load();
     t.velToCutoff = fltVel->load();
-    t.filterEnv   = Synth::EnvCoeffs::make (fenvA->load(), fenvD->load(), fenvS->load(), fenvR->load(), sr);
-    t.ampEnv      = Synth::EnvCoeffs::make (ampA->load(), ampD->load(), ampS->load(), ampR->load(), sr);
+    t.filterEnv   = Synth::EnvCoeffs::make (fenvA->load() / clock, fenvD->load() / clock, fenvS->load(), fenvR->load() / clock, sr);
+    t.ampEnv      = Synth::EnvCoeffs::make (ampA->load() / clock, ampD->load() / clock, ampS->load(), ampR->load() / clock, sr);
     t.ampVelocity = ampVel->load();
 
     // ---- LFO
-    lfoPhase += lfoRate->load() * (float) n / (float) sr;
+    lfoPhase += lfoRate->load() * clock * (float) n / (float) sr;
     if (lfoPhase >= 1.0f)
     {
         lfoPhase -= std::floor (lfoPhase);
@@ -551,11 +571,15 @@ void SynthProcessor::updateTick (int n)
     sm.crossfade = smpXfade->load();
 
     // REYNOLDS: the flow always moves (the editor shows it); it bends the pitch only when the section is on
-    const float flowSemis = flow.advance (n, reNumber->load(), reDepth->load(), reSpeed->load());
+    const float flowSemis = flow.advance (n, reNumber->load(), reDepth->load(), reSpeed->load() * clock);
     if (reOn->load() > 0.5f)
         t.pitchMod += flowSemis;
 
-    const float g = glide->load();
+    // γ: the whole sound the source makes is shifted by D, its filter too (the timbre keeps its shape)
+    t.pitchMod     += logD * 12.0f * 1.44269504f;   // ln -> semitones
+    t.cutoffModOct += logD * 1.44269504f;          // ln -> octaves
+
+    const float g = glide->load() / clock;
     t.glideK = g <= 0.0005f ? 1.0f : 1.0f - std::exp (-(float) n / (g / 4.6f * (float) sr));
 
     masterPrev = masterNow;

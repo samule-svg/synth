@@ -358,6 +358,118 @@ private:
     Reynolds::Regime regime = Reynolds::Regime::laminar;
 };
 
+// The γ panel's picture: a source moving at β (the arrow) sends out wavefronts; each one spreads from where the source
+// was when it left, so they crowd together ahead of it and spread out behind it. The observer (the dot at angle θ)
+// hears whatever spacing reaches them: crowded = blueshift (higher), spread out = redshift (lower). The source's
+// clock runs slow by γ, so it sends them out γ times less often: across the path (90°) that alone lowers the pitch.
+class BoostView : public juce::Component, private juce::Timer
+{
+public:
+    static juce::Colour colourOf (Lorentz::Shift s)
+    {
+        return s == Lorentz::Shift::blue ? juce::Colour (0xff5aa8ff) : s == Lorentz::Shift::red ? juce::Colour (0xffff4a3d) : juce::Colour (0xffe4e6ea);
+    }
+
+    explicit BoostView (SynthProcessor& p)
+    {
+        on = p.apvts.getRawParameterValue ("lz_on");
+        beta = p.apvts.getRawParameterValue ("lz_beta");
+        angle = p.apvts.getRawParameterValue ("lz_angle");
+        setInterceptsMouseClicks (false, false);
+        startTimerHz (30);
+    }
+
+    std::function<void (Lorentz::Shift)> onShiftChange;   // the editor re-colours the panel
+    Lorentz::Shift getShift() const { return shift; }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const double b = beta->load(), th = angle->load();
+        const double gam = Lorentz::gamma (b), d = Lorentz::doppler (b, th);
+        const auto colour = colourOf (shift);
+        const bool active = on->load() > 0.5f;
+        const float alpha = active ? 1.0f : 0.4f;
+
+        g.setColour (juce::Colour (0xff17181b));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (colour.withAlpha (0.5f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+
+        auto inner = r.reduced (6.0f, 2.0f);
+        auto top = inner.removeFromTop (16.0f), bottom = inner.removeFromBottom (14.0f);
+        g.setColour (colour);
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.drawText (Lorentz::shiftName (shift), top, juce::Justification::centredLeft, false);
+        g.setColour (VoidColours::textDim);
+        g.setFont (juce::FontOptions (10.0f));
+        g.drawText (juce::String::fromUTF8 ("\xce\xb3 ") + juce::String (gam, 3), top, juce::Justification::centredRight, false);
+        const double semis = 12.0 * std::log2 (d);
+        g.drawText ("D " + juce::String (d, 3), bottom, juce::Justification::centredLeft, false);
+        g.setColour (colour.withAlpha (alpha));
+        g.drawText ((semis >= 0.0 ? "+" : "") + juce::String (semis, 1) + " st", bottom, juce::Justification::centredRight, false);
+
+        // ---- the wavefronts
+        const auto plot = inner.reduced (0.0f, 1.0f);
+        juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (plot.toNearestInt());
+        const float rMax = plot.getWidth() * 0.62f;
+        const float sx = plot.getCentreX() + (float) b * rMax * 0.45f, sy = plot.getCentreY();
+        constexpr int fronts = 7;
+        for (int k = 0; k < fronts; ++k)
+        {
+            const float age = ((float) k + phase) / (float) fronts;   // 0 = just sent, 1 = the oldest shown
+            const float radius = age * rMax;
+            const float cx = sx - (float) b * radius;                  // it spreads from where the source was
+            g.setColour (colour.withAlpha (alpha * (0.85f - 0.7f * age)));
+            g.drawEllipse (cx - radius, sy - radius, 2.0f * radius, 2.0f * radius, 1.1f);
+        }
+        // the source and its velocity
+        g.setColour (colour.withAlpha (alpha));
+        g.fillEllipse (sx - 3.0f, sy - 3.0f, 6.0f, 6.0f);
+        if (b > 0.005)
+        {
+            juce::Path arrow;
+            arrow.addArrow ({ sx + 5.0f, sy, sx + 5.0f + (float) b * plot.getWidth() * 0.3f, sy }, 1.4f, 6.0f, 5.0f);
+            g.fillPath (arrow);
+        }
+        // the observer, at angle θ from the direction of motion
+        const float rad = juce::degreesToRadians ((float) th), dist = juce::jmin (plot.getHeight() * 0.42f, rMax * 0.8f);
+        const float ox = sx + dist * std::cos (rad), oy = sy - dist * std::sin (rad);
+        g.setColour (VoidColours::textDim.withAlpha (0.6f * alpha));
+        const float dashes[] = { 2.0f, 3.0f };
+        g.drawDashedLine ({ sx, sy, ox, oy }, dashes, 2, 1.0f);
+        g.setColour (VoidColours::text.withAlpha (alpha));
+        g.drawEllipse (ox - 3.5f, oy - 3.5f, 7.0f, 7.0f, 1.4f);
+        if (! active)
+        {
+            g.setColour (VoidColours::textDim.withAlpha (0.8f));
+            g.setFont (juce::FontOptions (10.0f));
+            g.drawText ("OFF", plot, juce::Justification::topRight, false);
+        }
+    }
+
+private:
+    void timerCallback() override
+    {
+        const double b = beta->load();
+        const auto now = Lorentz::shiftOf (Lorentz::doppler (b, angle->load()));
+        if (now != shift)
+        {
+            shift = now;
+            if (onShiftChange) onShiftChange (shift);
+        }
+        // the wavefronts move outwards; the source's clock is slow by γ, so they are sent less often as β rises
+        phase += (float) (0.9 / 30.0 / Lorentz::gamma (b));
+        phase -= std::floor (phase);
+        repaint();
+    }
+
+    std::atomic<float> *on = nullptr, *beta = nullptr, *angle = nullptr;
+    Lorentz::Shift shift = Lorentz::Shift::none;
+    float phase = 0.0f;
+};
+
 // The FOURIER panel: the Fourier transform of the output (the spectrum now) and, under it, the spectrogram (the
 // spectrum over time, scrolling left). SIZE sets how fine the frequencies are told apart (1K = quick and blurry
 // in pitch, 8K = sharp in pitch but slower to follow); FREEZE holds the picture. The size is saved with the session.
@@ -588,7 +700,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int editorWidth = 1400, editorHeight = 740;
+    static constexpr int editorWidth = 1600, editorHeight = 740;
 
     // drop audio files or folders anywhere on the window to load them into the sampler
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
@@ -597,10 +709,11 @@ public:
     void loadIntoSampler (const juce::StringArray& files);
 
     FourierView& getFourierView() { return *fourierView; }   // for the tests
+    BoostView& getBoostView() { return *boostView; }
 
 private:
     // the panels on screen, left to right, top to bottom
-    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, fourier, master, numPanels };
+    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, lorentz, fourier, master, numPanels };
     struct Panel { const char* title; juce::Colour colour; int numKnobs; juce::Rectangle<int> bounds; int cellW = 58; };   // cellW: the width of one knob
 
     struct Knob
@@ -654,6 +767,10 @@ private:
     void setRegime (Reynolds::Regime);
     std::unique_ptr<FlowGraph> flowGraph;
     std::unique_ptr<FourierView> fourierView;
+    std::unique_ptr<BoostView> boostView;
+    juce::TextButton lorentzOn;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> lorentzOnAttachment;
+    void setShift (Lorentz::Shift);
     juce::TextButton reynoldsOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> reynoldsOnAttachment;
     bool infernoLit = false;

@@ -160,7 +160,7 @@ namespace
 
     int countParameters()
     {
-        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 9 + 4 + 4 + 1 + 1 + VoidEq::numBands * 3;
+        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 9 + 4 + 4 + 4 + 1 + 1 + VoidEq::numBands * 3;
     }
 
     // ------------------------------------------------------------------
@@ -900,6 +900,104 @@ namespace
     }
 
     // ------------------------------------------------------------------
+    void testLorentz()
+    {
+        section (juce::String::fromUTF8 ("\xce\xb3: the Lorentz boost (relativistic Doppler)"));
+        check (std::abs (Lorentz::gamma (0.6) - 1.25) < 1e-9 && std::abs (Lorentz::gamma (0.8) - 5.0 / 3.0) < 1e-9, "Lorentz factor: 1.25 at 0.6 c, 5/3 at 0.8 c");
+        check (std::abs (Lorentz::doppler (0.6, 0.0) - 2.0) < 1e-9 && std::abs (Lorentz::doppler (0.6, 180.0) - 0.5) < 1e-9
+               && std::abs (Lorentz::doppler (0.6, 90.0) - 0.8) < 1e-9 && std::abs (Lorentz::doppler (0.0, 37.0) - 1.0) < 1e-12,
+               "Doppler factor: x2 coming, x0.5 going, 1/gamma across, 1 at rest");
+        check (std::abs (Lorentz::doppler (0.6, juce::radiansToDegrees (std::acos (1.0 / 3.0))) - 1.0) < 1e-9, "no shift where cos theta = (1 - 1/gamma) / beta");
+
+        const double sr = 48000.0;
+        auto play = [&] (std::function<void (juce::AudioProcessorValueTreeState&)> setup, double seconds, std::vector<float>& cap, int key = 57)
+        {
+            auto p = makeProcessor (1, sr, 256);
+            makeSine (p->apvts);
+            setup (p->apvts);
+            cap.clear();
+            run (*p, 1, sr, 256, seconds, { { key, 0.8f, 0.0, seconds } }, {}, &cap);
+        };
+
+        // the pitch, in every direction (A3 = 220 Hz at 0.6 c)
+        struct Case { float angle; double expected; const char* what; };
+        for (auto c : { Case { 0.0f, 440.0, "coming at you: an octave up" }, Case { 180.0f, 110.0, "going away: an octave down" },
+                        Case { 90.0f, 176.0, "passing across: down by 1/gamma (time dilation)" },
+                        Case { (float) juce::radiansToDegrees (std::acos (1.0 / 3.0)), 220.0, "at 70.5 degrees: no shift" } })
+        {
+            std::vector<float> cap;
+            play ([&] (auto& st) { setParam (st, "lz_on", 1.0f); setParam (st, "lz_beta", 0.6f); setParam (st, "lz_angle", c.angle); }, 1.0, cap);
+            const double hz = measureFrequency (cap, sr, (size_t) (0.3 * sr));
+            check (std::abs (1200.0 * std::log2 (hz / c.expected)) < 3.0, juce::String (c.what) + ": " + juce::String (hz, 2) + " Hz (expected "
+                   + juce::String (c.expected, 1) + ")");
+        }
+
+        // off, and on at rest, change nothing at all
+        {
+            std::vector<float> plain, off, rest;
+            play ([] (auto&) {}, 1.0, plain);
+            play ([&] (auto& st) { setParam (st, "lz_beta", 0.9f); setParam (st, "lz_angle", 30.0f); setParam (st, "lz_time", 50.0f); }, 1.0, off);
+            play ([&] (auto& st) { setParam (st, "lz_on", 1.0f); setParam (st, "lz_beta", 0.0f); }, 1.0, rest);
+            check (plain == off, "off: bit-identical");
+            check (plain == rest, "on at 0 c: bit-identical");
+        }
+
+        // TIME: the source's clock. Going away at 0.6 c (D = 0.5) a 0.4 s attack takes 0.8 s with TIME at 100 %
+        auto attackTime = [&] (float time)
+        {
+            std::vector<float> cap;
+            play ([&] (auto& st) { setParam (st, "lz_on", 1.0f); setParam (st, "lz_beta", 0.6f); setParam (st, "lz_angle", 180.0f);
+                                   setParam (st, "lz_time", time); setParam (st, "amp_attack", 0.4f); }, 2.0, cap);
+            const int w = (int) (0.01 * sr);
+            std::vector<double> rms;
+            for (size_t i = 0; i + (size_t) w <= cap.size(); i += (size_t) w)
+            {
+                double sum = 0.0;
+                for (int j = 0; j < w; ++j) sum += cap[i + (size_t) j] * cap[i + (size_t) j];
+                rms.push_back (std::sqrt (sum / w));
+            }
+            const double top = *std::max_element (rms.begin(), rms.end());
+            for (size_t i = 0; i < rms.size(); ++i) if (rms[i] >= 0.95 * top) return (double) i * 0.01;
+            return -1.0;
+        };
+        const double t0 = attackTime (0.0f), t100 = attackTime (100.0f), t50 = attackTime (50.0f);
+        check (t100 > t0 * 1.8 && t100 < t0 * 2.2 && t50 > t0 * 1.25 && t50 < t0 * 1.6,
+               "TIME: the attack is heard " + juce::String (t100 / t0, 2) + "x longer at 100 %, " + juce::String (t50 / t0, 2) + "x at 50 % (expected 2 and 1.41)");
+
+        // switching on and sweeping glide: no jumps in pitch
+        {
+            Lorentz::Boost b;
+            b.prepare (sr);
+            b.advance (16, false, 0.9f, 0.0f);
+            float prev = 0.0f, worst = 0.0f;
+            for (int i = 0; i < (int) (1.0 * sr / 16); ++i)
+            {
+                const float v = b.advance (16, true, 0.9f, i < 1000 ? 0.0f : 180.0f);
+                worst = juce::jmax (worst, std::abs (v - prev));
+                prev = v;
+            }
+            const float total = (float) (std::log (Lorentz::doppler (0.9, 0.0)) - std::log (Lorentz::doppler (0.9, 180.0)));
+            check (worst < 0.01f * total, "switching on or turning theta glides over ~60 ms (largest step " + juce::String (100.0f * worst / total, 2)
+                   + " % of a full sweep per 16 samples)");
+            check (std::abs (b.getLogDoppler() - (float) std::log (Lorentz::doppler (0.9, 180.0))) < 0.01f, "and arrives");
+        }
+
+        // the panel's name and colour follow the shift
+        {
+            auto p = makeProcessor (2, sr, 512);
+            std::unique_ptr<SynthEditor> ed (dynamic_cast<SynthEditor*> (p->createEditor()));
+            check (ed != nullptr, "editor created");
+            if (ed == nullptr) return;
+            for (auto [angle, want] : { std::pair<float, Lorentz::Shift> { 10.0f, Lorentz::Shift::blue }, { 170.0f, Lorentz::Shift::red } })
+            {
+                setParam (p->apvts, "lz_angle", angle);
+                for (int i = 0; i < 4; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+                check (ed->getBoostView().getShift() == want, juce::String ("the panel shows ") + Lorentz::shiftName (want));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
     void testFourier()
     {
         section ("FOURIER: spectrum and spectrogram");
@@ -1307,6 +1405,21 @@ namespace
                     juce::PNGImageFormat().writeImageToStream (shot, o);
                 }
                 setParam (p->apvts, "re_on", 0.0f);
+
+                // and the γ panel: coming closer and going away (...-blueshift.png, ...-redshift.png)
+                setParam (p->apvts, "lz_on", 1.0f);
+                setParam (p->apvts, "lz_beta", 0.6f);
+                for (auto [angle, name] : { std::pair<float, const char*> { 35.0f, "blueshift" }, { 150.0f, "redshift" } })
+                {
+                    setParam (p->apvts, "lz_angle", angle);
+                    for (int i = 0; i < 6; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+                    auto shot = ed->createComponentSnapshot (ed->getLocalBounds());
+                    auto f = snapshot.getSiblingFile (snapshot.getFileNameWithoutExtension() + "-" + name + ".png");
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (shot, o);
+                }
+                setParam (p->apvts, "lz_on", 0.0f);
             }
         }
     }
@@ -1513,6 +1626,7 @@ int main (int argc, char* argv[])
     }
     testState();
     testFourier();   // quick: always runs
+    testLorentz();
     // paths may be relative to where the program was started
     auto fileArg = [&] (int i) { return argc > i ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[i]) : juce::File(); };
     testEditor (fileArg (2));

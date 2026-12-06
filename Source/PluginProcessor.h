@@ -7,6 +7,7 @@
 #include "Distortion.h"
 #include "Reynolds.h"
 #include "Fourier.h"
+#include "Lorentz.h"
 
 // Choice lists, in parameter order. Presets refer to choices by these names (never by position),
 // so a new entry can be added at the end without changing any preset.
@@ -117,6 +118,7 @@ private:
                        *voiceMode = nullptr, *voiceCount = nullptr, *glide = nullptr, *bendRange = nullptr,
                        *masterVol = nullptr,
                        *reOn = nullptr, *reNumber = nullptr, *reDepth = nullptr, *reSpeed = nullptr,
+                       *lzOn = nullptr, *lzBeta = nullptr, *lzAngle = nullptr, *lzTime = nullptr,
                        *smpOn = nullptr, *smpLevel = nullptr, *smpRoot = nullptr, *smpTune = nullptr, *smpFine = nullptr,
                        *smpStart = nullptr, *smpLoop = nullptr, *smpLoopStart = nullptr, *smpLoopEnd = nullptr,
                        *smpXfade = nullptr, *smpKeytrack = nullptr,
@@ -157,6 +159,7 @@ private:
     std::vector<float> outL, outR, masterGain;   // masterGain: the master volume per sample (applied after the DRIVE section)
     Drive::Processor drive;
     Drive::Settings driveSettings;
+    Lorentz::Boost boost;  // γ: the Lorentz boost (relativistic Doppler)
     Reynolds::Flow flow;   // REYNOLDS: the chaotic pitch flow (runs always, so the editor can show it)
 
     // sampler sets: 'currentSet' is the newest (written by the loader, under setLock); the audio thread

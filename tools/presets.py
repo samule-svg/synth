@@ -33,6 +33,7 @@ IDS = set(CHOICES) | {
     'smp_on', 'smp_level', 'smp_root', 'smp_tune', 'smp_fine', 'smp_start',
     'smp_loop_start', 'smp_loop_end', 'smp_xfade', 'smp_keytrack',
     're_on', 're_number', 're_depth', 're_speed',
+    'lz_on', 'lz_beta', 'lz_angle', 'lz_time',
     'dist_on', 'dist_inferno', 'dist_drive', 'dist_aggro', 'dist_grit', 'dist_tone', 'dist_mix', 'dist_output',
 } | {f'eq{b}_{k}' for b in range(1, 11) for k in ('freq', 'gain', 'q')}
 # EQ bands: 1 low shelf (40 Hz), 2-9 bells (90, 180, 350, 700, 1400, 2800, 5000, 8500 Hz), 10 high shelf (14 kHz)

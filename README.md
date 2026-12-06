@@ -30,6 +30,7 @@ the first one keep opening with it.
 | **LFO** | Sine, Triangle, Saw, Square, Sample & Hold; Rate, to Pitch, to Cutoff, to Volume, Mod Wheel vibrato |
 | **Drive** | On, INFERNO, Soft / Hard / Tube / Fold; Drive, Aggro (aggression), Grit, Tone, Mix, Output |
 | **Reynolds** | On; Re (Reynolds number, 100 to 100,000), Depth, Speed; a live graph of the pitch, named and coloured by flow regime |
+| **γ** (Lorentz boost) | On; β (speed, 0 to 0.99 c), θ (direction against the line of sight), Time; a picture of the wavefronts, named and coloured blueshift / redshift |
 | **Fourier** | SIZE (1K, 2K, 4K, 8K), FREEZE; the Fourier transform of the output (spectrum, loudest note) and a spectrogram under it |
 | **Sampler** | On, LOAD / CLEAR, No Loop / Loop / Ping-Pong, Key Track; Level, Root, Tune, Fine, Start, Loop In, Loop Out, X-Fade |
 | **Output EQ** | 10 bands (low shelf, 8 bells, high shelf) on a spectrum of the output: drag a node (frequency, gain), scroll on it (Q), double-click it (0 dB) |
@@ -72,6 +73,23 @@ How chaotic the pitch is, modelled on the three regimes of fluid flow. **RE** is
 **DEPTH** is the most the pitch can move, in cents; **SPEED** is the flow velocity. The graph under the knobs shows the
 pitch the flow is making over the last two seconds; it and the panel take the regime's colour and name. One flow moves
 the whole instrument (every note, the oscillators and the sampler). Off, it changes nothing.
+
+## The γ panel (Lorentz boost)
+
+Named after the Lorentz factor, γ. The instrument becomes a source moving at a fraction of the speed of light, and you
+hear it as an observer at rest would, through the relativistic Doppler effect: every frequency is multiplied by
+D = 1 / (γ (1 - β cos θ)), where γ = 1 / sqrt(1 - β²).
+
+- **β**: the speed, 0 to 0.99 c.
+- **θ**: the direction of motion against the line of sight. 0° = coming straight at you: **BLUESHIFT** (blue, higher);
+  180° = going away: **REDSHIFT** (red, lower). At 90°, passing across, there is no classical Doppler shift, yet the
+  pitch still drops by 1/γ: time dilation, the moving clock running slow.
+- **TIME**: how much of the source's clock is boosted too. 0 % = only the pitch (and the filter with it) moves;
+  100 % = everything the source does is heard at the Doppler rate: envelopes, LFO, glide and the REYNOLDS flow.
+
+The picture shows the source (with its speed as an arrow), the wavefronts it sends out (crowded ahead of it, spread
+out behind) and the observer at angle θ; γ, D and the shift in semitones are written around it. Changes glide over
+about 60 ms; off (or at 0 c) it changes nothing.
 
 ## The FOURIER panel
 
@@ -120,7 +138,8 @@ Read and edit them in this order: each file only depends on the ones above it.
 | 3 | `Source/Sampler.h` | C++ | The sampler's sounds: reading files, root notes, key zones and velocity layers |
 | 4 | `Source/Distortion.h` | C++ | The DRIVE section: 4x oversampled distortion, aggression, grit, tone, mix |
 | 5 | `Source/Reynolds.h` | C++ | The REYNOLDS flow: laminar, transitional (intermittent bursts), turbulent (Lorenz + Kolmogorov cascade) |
-| 5b | `Source/Fourier.h` | C++ | The FOURIER panel's analysis: the output's last moments, the Fourier transform, the spectrogram colours |
+| 5b | `Source/Lorentz.h` | C++ | The γ section: Lorentz factor, relativistic Doppler factor, the gliding boost |
+| 5c | `Source/Fourier.h` | C++ | The FOURIER panel's analysis: the output's last moments, the Fourier transform, the spectrogram colours |
 | 6 | `Source/SynthVoice.h` | C++ | The sound engine: oscillators, sample playback, envelopes, filter, and one voice |
 | 7 | `Source/PluginProcessor.h` | C++ | The plugin's audio side (declarations) and the choice lists |
 | 8 | `Source/PluginProcessor.cpp` | C++ | All parameters, MIDI, voice allocation (stealing, mono, legato, sustain), rendering, sample loading |
@@ -215,7 +234,9 @@ switching modes, jumping knobs), the sampler (root notes from names, pitch at ev
 zones, velocity layers, all three loop modes, no clicks at loop seams or sample ends, sessions that remember their
 samples, missing files, swapping samples while notes play), the REYNOLDS section (off is bit-identical; the regimes change at 2,300 and 4,000; laminar smooth, transitional
 turbulent only part of the time, turbulent all the time and rougher, stronger with higher Re; the graph follows the
-pitch), the FOURIER panel (a sine reads its exact level at every FFT size, the peak is in the right place, a played A4 is
+pitch), the γ section (γ and D against their formulas; A3 heard an octave up coming at 0.6 c, an octave down going
+away, lowered by 1/γ across and unshifted at 70.5°; off and 0 c bit-identical; TIME stretches the attack by 1/D; it
+glides; the panel's name and colour), the FOURIER panel (a sine reads its exact level at every FFT size, the peak is in the right place, a played A4 is
 found at 440 Hz, the spectrogram lights up at the right height, the size is saved), the DRIVE section (off is bit-identical to no section; the harmonics each type and INFERNO add; aliasing on a hard-clipped high
 note; steady level; MIX and GRIT; no clicks when switching), the 10-band EQ and the conversion of 5-band sessions,
 the worst case (16 voices x 8 unison with everything at maximum) and its CPU use, random
