@@ -287,6 +287,7 @@ void SynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     // scratch buffers are sized once here; processBlock works in chunks of this size,
     // so a host block bigger than announced never allocates memory on the audio thread
     outL.assign ((size_t) juce::jmax (samplesPerBlock, 2048), 0.0f);
+    fourierScratch.assign (outL.size(), 0.0f);
     outR.assign ((size_t) juce::jmax (samplesPerBlock, 2048), 0.0f);
     masterGain.assign (outL.size(), 0.0f);
     drive.prepare (sampleRate, (int) outL.size());
@@ -661,7 +662,9 @@ void SynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
                 const float l = softClip (outL[(size_t) i]), r = softClip (outR[(size_t) i]);
                 if (right != nullptr) { left[from + i] = l; right[from + i] = r; }
                 else                    left[from + i] = 0.5f * (l + r);
+                fourierScratch[(size_t) i] = 0.5f * (l + r);
             }
+            fourierRing.push (fourierScratch.data(), len);
             from += len;
         }
     };

@@ -6,6 +6,7 @@
 #include "SynthVoice.h"
 #include "Distortion.h"
 #include "Reynolds.h"
+#include "Fourier.h"
 
 // Choice lists, in parameter order. Presets refer to choices by these names (never by position),
 // so a new entry can be added at the end without changing any preset.
@@ -83,6 +84,9 @@ public:
 
     // the REYNOLDS flow, for the editor's graph (reading it is safe from any thread)
     const Reynolds::Flow& getFlow() const { return flow; }
+
+    // the FOURIER panel's feed: the last moments of what the host hears (mono), readable at any time
+    const Fourier::Ring& getFourierRing() const { return fourierRing; }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -171,6 +175,8 @@ private:
     juce::AbstractFifo analyserFifo { 16384 };
     std::vector<float> analyserBuffer = std::vector<float> (16384, 0.0f);
     void pushAnalyser (const float* left, const float* right, int n);
+    Fourier::Ring fourierRing;
+    std::vector<float> fourierScratch;
 
     juce::ThreadPool loader { 1 };   // last member: destroyed first, so no load runs on a half-destroyed processor
 

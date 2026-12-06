@@ -900,6 +900,101 @@ namespace
     }
 
     // ------------------------------------------------------------------
+    void testFourier()
+    {
+        section ("FOURIER: spectrum and spectrogram");
+        // the transform itself: a sine of amplitude 0.5 (-6 dB) at every size
+        for (int order = Fourier::minOrder; order <= Fourier::maxOrder; ++order)
+        {
+            Fourier::Analyser a;
+            a.setOrder (order);
+            const int n = a.getSize();
+            const double sr = 48000.0, binHz = sr / n;
+            const double hz = std::round (1000.0 / binHz) * binHz;   // right on a bin: the level reads exactly
+            std::vector<float> x ((size_t) n);
+            for (int i = 0; i < n; ++i) x[(size_t) i] = 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / sr);
+            const auto& db = a.analyse (x.data());
+            int best = 0;
+            for (int k = 1; k < (int) db.size(); ++k) if (db[(size_t) k] > db[(size_t) best]) best = k;
+            const int far = (int) std::round (5000.0 / binHz);
+            check (std::abs (best * binHz - hz) < 0.5 && std::abs (db[(size_t) best] + 6.02f) < 0.2f && db[(size_t) far] < -90.0f,
+                   "FFT " + juce::String (n) + ": a -6 dB sine at " + juce::String (hz, 1) + " Hz reads " + juce::String (db[(size_t) best], 2)
+                   + " dB in the right bin, nothing far away");
+
+            // on the log axis the peak is where 1 kHz is, and a sine between bins is not lost
+            std::vector<float> logged (300);
+            a.toLogScale (logged.data(), 300, sr);
+            const int at = (int) (std::max_element (logged.begin(), logged.end()) - logged.begin());
+            check (std::abs (at - Fourier::Analyser::xOf ((float) hz) * 299.0f) <= 2.0f, "FFT " + juce::String (n) + ": the peak is at 1 kHz on the log axis");
+            for (int i = 0; i < n; ++i) x[(size_t) i] = 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * (hz + 0.5 * binHz) * i / sr);
+            a.analyse (x.data());
+            a.toLogScale (logged.data(), 300, sr);
+            check (*std::max_element (logged.begin(), logged.end()) > -6.02f - 1.6f, "FFT " + juce::String (n) + ": between two bins, at most the Hann 1.4 dB dip");
+        }
+
+        // the ring: always the latest samples, oldest first
+        {
+            auto ring = std::make_unique<Fourier::Ring>();
+            std::vector<float> v (5000);
+            float counter = 0.0f;
+            for (int block = 0; block < 9; ++block)
+            {
+                for (auto& s : v) s = counter++;
+                ring->push (v.data(), (int) v.size());
+            }
+            std::vector<float> got (8192);
+            ring->readLatest (got.data(), 8192);
+            bool ok = true;
+            for (int i = 0; i < 8192; ++i) ok = ok && juce::exactlyEqual (got[(size_t) i], counter - 8192.0f + (float) i);
+            check (ok && ring->totalWritten() == 45000, "the ring returns the latest 8192 samples in order");
+        }
+
+        // in the window: A4 played -> the panel finds 440 Hz, the spectrogram lights up, the size is saved
+        {
+            auto p = makeProcessor (2, 48000.0, 512);
+            makeSine (p->apvts);
+            std::unique_ptr<SynthEditor> ed (dynamic_cast<SynthEditor*> (p->createEditor()));
+            check (ed != nullptr, "editor created");
+            if (ed == nullptr) return;
+            auto& fv = ed->getFourierView();
+            for (int order = Fourier::minOrder; order <= Fourier::maxOrder; ++order)
+            {
+                fv.setOrder (order);
+                run (*p, 2, 48000.0, 512, 0.5, { { 69, 0.8f, 0.0, 2.0 } });
+                fv.update();
+                const float hz = fv.getPeakHz();
+                check (std::abs (1200.0f * std::log2 (hz / 440.0f)) < 8.0f && fv.getPeakDb() > -40.0f,
+                       "FFT " + juce::String (1 << order) + ": A4 is found at " + juce::String (hz, 1) + " Hz (" + juce::String (fv.getPeakDb(), 1) + " dB)");
+            }
+            const auto& img = fv.getSpectrogram();
+            check (img.isValid() && img.getWidth() > 100 && img.getHeight() > 50, "spectrogram image " + juce::String (img.getWidth()) + " x " + juce::String (img.getHeight()));
+            // the row of 440 Hz in the newest column is bright, a row far above it is dark
+            auto rowOf = [&] (float hz) { return juce::roundToInt ((img.getHeight() - 1) * (1.0f - Fourier::Analyser::xOf (hz))); };
+            const auto lit = img.getPixelAt (img.getWidth() - 1, rowOf (440.0f)), dark = img.getPixelAt (img.getWidth() - 1, rowOf (12000.0f));
+            check (lit.getBrightness() > 0.6f && dark.getBrightness() < 0.25f,
+                   "spectrogram: 440 Hz is bright (" + juce::String (lit.getBrightness(), 2) + "), 12 kHz is dark (" + juce::String (dark.getBrightness(), 2) + ")");
+            check ((int) p->apvts.state.getProperty ("fourierOrder") == Fourier::maxOrder, "the FFT size is kept in the session");
+
+            // the size comes back with the session
+            juce::MemoryBlock mb;
+            p->getStateInformation (mb);
+            ed.reset();
+            auto q = makeProcessor (2, 48000.0, 512);
+            q->setStateInformation (mb.getData(), (int) mb.getSize());
+            std::unique_ptr<SynthEditor> ed2 (dynamic_cast<SynthEditor*> (q->createEditor()));
+            check (ed2 != nullptr && ed2->getFourierView().getOrder() == Fourier::maxOrder, "a saved session reopens with its FFT size");
+
+            // silence: nothing to find
+            run (*q, 2, 48000.0, 512, 0.5, {});
+            if (ed2 != nullptr)
+            {
+                ed2->getFourierView().update();
+                check (ed2->getFourierView().getPeakDb() < -90.0f, "silence reads as silence");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
     // REYNOLDS: the pitch of a sine, cycle by cycle, in cents away from its note
     std::vector<double> pitchTrack (const std::vector<float>& x, double sr, double nominal, size_t from)
     {
@@ -1191,6 +1286,26 @@ namespace
                     juce::FileOutputStream o (f);
                     juce::PNGImageFormat().writeImageToStream (shot, o);
                 }
+
+                // and the FOURIER panel after a little melody, with the spectrogram filled (...-fourier.png)
+                if (auto* se = dynamic_cast<SynthEditor*> (ed.get()))
+                {
+                    Presets::apply (p->apvts, 0);
+                    setParam (p->apvts, "re_on", 1.0f);
+                    setParam (p->apvts, "re_number", 3100.0f);
+                    setParam (p->apvts, "re_depth", 60.0f);
+                    std::vector<Note> tune;
+                    const int keys[] = { 48, 52, 55, 60, 64, 67, 72, 67, 64, 60, 55, 52 };
+                    for (int i = 0; i < 12; ++i) tune.push_back ({ keys[i], 0.8f, 0.6 * i, 0.6 * i + 0.5 });
+                    auto& fv = se->getFourierView();
+                    run (*p, 2, 48000.0, 400, 7.0, tune, [&fv] (int b, juce::MidiBuffer&) { if (b % 4 == 0) fv.update(); });   // 30 frames a second
+                    for (int i = 0; i < 3; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+                    auto shot = ed->createComponentSnapshot (ed->getLocalBounds());
+                    auto f = snapshot.getSiblingFile (snapshot.getFileNameWithoutExtension() + "-fourier.png");
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (shot, o);
+                }
                 setParam (p->apvts, "re_on", 0.0f);
             }
         }
@@ -1397,6 +1512,7 @@ int main (int argc, char* argv[])
         testEq();
     }
     testState();
+    testFourier();   // quick: always runs
     // paths may be relative to where the program was started
     auto fileArg = [&] (int i) { return argc > i ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[i]) : juce::File(); };
     testEditor (fileArg (2));

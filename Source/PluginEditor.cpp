@@ -24,7 +24,7 @@ SynthEditor::SynthEditor (SynthProcessor& p)
                  { "VOICE", violet, 4, {} }, { "FILTER", amber, 6, {} }, { "FILTER ENVELOPE", sand, 4, {} },
                  { "AMP ENVELOPE", teal, 4, {} }, { "LFO", rose, 5, {} }, { "SAMPLER", ice, 8, {} },
                  { "DRIVE", fire, 6, {} }, { "REYNOLDS", FlowGraph::colourOf (Reynolds::Regime::laminar), 3, {} },
-                 { "MASTER", silver, 1, {} } } };
+                 { "FOURIER", FourierView::accent(), 4, {} }, { "MASTER", silver, 1, {} } } };
 
     auto& s = processor.apvts;
 
@@ -204,6 +204,10 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     addAndMakeVisible (reynoldsOn);
     reynoldsOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "re_on", reynoldsOn);
     setRegime (Reynolds::regimeOf (s.getRawParameterValue ("re_number")->load()));
+
+    // ---- FOURIER: the spectrum and the spectrogram of the output
+    fourierView = std::make_unique<FourierView> (processor);
+    addAndMakeVisible (*fourierView);
 
     // ---- master
     addKnob ("master_volume", "VOLUME", PanelId::master);
@@ -542,13 +546,20 @@ void SynthEditor::resized()
     nextPreset.setBounds (px + pw - 30, 16, 30, 28);
 
     // ---- the two rows of panels
+    // the panels share the row's whole width, in proportion to their knobs (the knobs spread out to fill it)
     auto placeRow = [this] (std::initializer_list<PanelId> ids, int y)
     {
-        int x = margin;
+        int knobsInRow = 0;
+        for (auto id : ids) knobsInRow += panels[(size_t) id].numKnobs;
+        const int spare = getWidth() - 2 * margin - (int) (ids.size() - 1) * gap - (int) ids.size() * 2 * pad;
+        const int rowCell = juce::jmax (cell, spare / juce::jmax (1, knobsInRow));
+        int x = margin, n = 0;
         for (auto id : ids)
         {
             auto& p = panels[(size_t) id];
-            const int w = p.numKnobs * cell + 2 * pad;
+            p.cellW = rowCell;
+            int w = p.numKnobs * rowCell + 2 * pad;
+            if (++n == (int) ids.size()) w = getWidth() - margin - x;   // the last one takes the rounding leftover
             p.bounds = { x, y, w, rowH };
             x += w + gap;
         }
@@ -603,13 +614,17 @@ void SynthEditor::resized()
         sampleView->setBounds (left);
     }
 
-    // ---- bottom: EQ on the left, then REYNOLDS, then master on the right
+    // ---- bottom: EQ on the left, then REYNOLDS, FOURIER, and master on the right
     const int masterW = 220;
     auto& mp = panels[(size_t) master];
     mp.bounds = { getWidth() - margin - masterW, bottomTop, masterW, getHeight() - margin - bottomTop };
     const int reynoldsW = panels[(size_t) reynolds].numKnobs * cell + 2 * pad;
     auto& rp = panels[(size_t) reynolds];
-    rp.bounds = { mp.bounds.getX() - gap - reynoldsW, bottomTop, reynoldsW, mp.bounds.getHeight() };
+    const int fourierW = 244;
+    auto& fp = panels[(size_t) fourier];
+    fp.bounds = { mp.bounds.getX() - gap - fourierW, bottomTop, fourierW, mp.bounds.getHeight() };
+    fourierView->setBounds (fp.bounds.reduced (pad).withTrimmedTop (titleH + 8));
+    rp.bounds = { fp.bounds.getX() - gap - reynoldsW, bottomTop, reynoldsW, mp.bounds.getHeight() };
     reynoldsOn.setBounds (rp.bounds.getRight() - pad - 34, rp.bounds.getY() + 4, 34, 16);
     // the graph sits under the knobs
     flowGraph->setBounds (rp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + 88 + 4));
@@ -640,9 +655,9 @@ void SynthEditor::resized()
             continue;
         }
         const int i = used[(size_t) k->panel]++;
-        const int x0 = k->panel == sampler ? p.bounds.getRight() - pad - p.numKnobs * cell : p.bounds.getX() + pad;   // sampler knobs sit on the right
-        auto r = juce::Rectangle<int> (x0 + i * cell, p.bounds.getY() + titleH + 8 + buttonRowH + 6,
-                                       cell, rowH - (titleH + 8 + buttonRowH + 6) - 4);
+        const int x0 = k->panel == sampler ? p.bounds.getRight() - pad - p.numKnobs * p.cellW : p.bounds.getX() + pad;   // sampler knobs sit on the right
+        auto r = juce::Rectangle<int> (x0 + i * p.cellW, p.bounds.getY() + titleH + 8 + buttonRowH + 6,
+                                       p.cellW, rowH - (titleH + 8 + buttonRowH + 6) - 4);
         k->label.setBounds (r.removeFromTop (13));
         k->slider.setBounds (r);
     }

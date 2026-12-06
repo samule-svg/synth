@@ -358,6 +358,224 @@ private:
     Reynolds::Regime regime = Reynolds::Regime::laminar;
 };
 
+// The FOURIER panel: the Fourier transform of the output (the spectrum now) and, under it, the spectrogram (the
+// spectrum over time, scrolling left). SIZE sets how fine the frequencies are told apart (1K = quick and blurry
+// in pitch, 8K = sharp in pitch but slower to follow); FREEZE holds the picture. The size is saved with the session.
+class FourierView : public juce::Component, private juce::Timer
+{
+public:
+    static constexpr juce::uint32 accentArgb = 0xffc9a0ff;   // lavender
+    static juce::Colour accent() { return juce::Colour (accentArgb); }
+
+    explicit FourierView (SynthProcessor& p) : processor (p)
+    {
+        const char* names[] = { "1K", "2K", "4K", "8K" };
+        for (int i = 0; i < 4; ++i)
+        {
+            auto& b = sizeButtons[(size_t) i];
+            b.setButtonText (names[i]);
+            b.setColour (juce::TextButton::buttonOnColourId, accent());
+            b.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+            b.setTooltip ("FFT size " + juce::String (1 << (Fourier::minOrder + i))
+                          + (i == 0 ? ": follows quickly, frequencies blur" : i == 3 ? ": the sharpest frequencies, follows slowly" : ""));
+            b.setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < 3 ? juce::Button::ConnectedOnRight : 0));
+            b.onClick = [this, i] { setOrder (Fourier::minOrder + i); };
+            addAndMakeVisible (b);
+        }
+        freeze.setButtonText ("FREEZE");
+        freeze.setClickingTogglesState (true);
+        freeze.setColour (juce::TextButton::buttonOnColourId, accent());
+        freeze.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+        freeze.setTooltip ("Hold the spectrum and the spectrogram");
+        addAndMakeVisible (freeze);
+        setOrder ((int) processor.apvts.state.getProperty ("fourierOrder", 12));
+        startTimerHz (30);
+    }
+
+    void setOrder (int order)
+    {
+        analyser.setOrder (order);
+        processor.apvts.state.setProperty ("fourierOrder", analyser.getOrder(), nullptr);
+        for (int i = 0; i < 4; ++i)
+            sizeButtons[(size_t) i].setToggleState (Fourier::minOrder + i == analyser.getOrder(), juce::dontSendNotification);
+        samples.assign ((size_t) analyser.getSize(), 0.0f);
+    }
+    int getOrder() const { return analyser.getOrder(); }
+
+    // one frame: a new Fourier transform, a new spectrogram column (the timer calls this; the tests call it directly)
+    void update()
+    {
+        if (freeze.getToggleState()) return;
+        const int n = analyser.getSize();
+        processor.getFourierRing().readLatest (samples.data(), n);
+        analyser.analyse (samples.data());
+        const double sr = processor.getSampleRate() > 0.0 ? processor.getSampleRate() : 44100.0;
+
+        // the curve: rises at once, falls back gently (so it reads as a shape, not a flicker)
+        const int points = (int) curve.size();
+        std::vector<float> now ((size_t) points);
+        analyser.toLogScale (now.data(), points, sr);
+        for (int i = 0; i < points; ++i)
+            curve[(size_t) i] = juce::jmax (now[(size_t) i], curve[(size_t) i] - 2.5f);
+
+        // the loudest frequency, finely placed between bins (a parabola through the peak and its neighbours)
+        const auto& db = analyser.getLevels();
+        int best = 1;
+        for (int k = 2; k < (int) db.size() - 1; ++k) if (db[(size_t) k] > db[(size_t) best]) best = k;
+        peakDb = db[(size_t) best];
+        const float a = db[(size_t) best - 1], b = db[(size_t) best], c = db[(size_t) best + 1];
+        const float curv = a - 2.0f * b + c;
+        const float shift = std::abs (curv) > 1.0e-6f ? 0.5f * (a - c) / curv : 0.0f;
+        peakHz = (float) ((best + juce::jlimit (-0.5f, 0.5f, shift)) * sr / n);
+
+        // the spectrogram: everything moves one pixel to the left, the new column goes on the right
+        if (spectrogram.isValid())
+        {
+            const int w = spectrogram.getWidth(), h = spectrogram.getHeight();
+            spectrogram.moveImageSection (0, 0, 1, 0, w - 1, h);
+            std::vector<float> column ((size_t) h);
+            std::vector<float> logged ((size_t) h);
+            analyser.toLogScale (logged.data(), h, sr);
+            juce::Image::BitmapData px (spectrogram, w - 1, 0, 1, h, juce::Image::BitmapData::writeOnly);
+            for (int y = 0; y < h; ++y)   // low frequencies at the bottom
+            {
+                const float v = (logged[(size_t) (h - 1 - y)] - Fourier::floorDb) / (Fourier::topDb - Fourier::floorDb);
+                px.setPixelColour (0, y, Fourier::heat (v));
+            }
+        }
+        repaint();
+    }
+
+    float getPeakHz() const { return peakHz; }
+    float getPeakDb() const { return peakDb; }
+    const juce::Image& getSpectrogram() const { return spectrogram; }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        auto top = r.removeFromTop (20);
+        freeze.setBounds (top.removeFromRight (62));
+        top.removeFromRight (6);
+        const int bw = juce::jmin (34, top.getWidth() / 4);
+        for (auto& b : sizeButtons) b.setBounds (top.removeFromLeft (bw));
+        r.removeFromTop (5);
+        const int specH = (r.getHeight() - 5) * 45 / 100;
+        spectrumArea = r.removeFromTop (specH);
+        r.removeFromTop (5);
+        spectrogramArea = r;
+        curve.assign ((size_t) juce::jmax (2, spectrumArea.getWidth() - 2), Fourier::floorDb);
+        const auto inner = spectrogramArea.reduced (1);
+        if (! spectrogram.isValid() || spectrogram.getWidth() != inner.getWidth() || spectrogram.getHeight() != inner.getHeight())
+        {
+            spectrogram = juce::Image (juce::Image::RGB, juce::jmax (1, inner.getWidth()), juce::jmax (1, inner.getHeight()), true);
+            juce::Graphics (spectrogram).fillAll (Fourier::heat (0.0f));
+        }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto colour = accent();
+        // ---- the Fourier transform: the spectrum now
+        {
+            const auto r = spectrumArea.toFloat();
+            g.setColour (juce::Colour (0xff17181b));
+            g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (colour.withAlpha (0.5f));
+            g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+            const auto plot = r.reduced (1.0f, 2.0f);
+            const float decades[] = { 100.0f, 1000.0f, 10000.0f };
+            for (float hz : decades)
+            {
+                g.setColour (juce::Colour (0xff2a2c31));
+                g.drawVerticalLine ((int) (plot.getX() + plot.getWidth() * Fourier::Analyser::xOf (hz)), plot.getY(), plot.getBottom());
+            }
+            for (float d : { -24.0f, -48.0f, -72.0f })
+            {
+                g.setColour (juce::Colour (0xff222428));
+                g.drawHorizontalLine ((int) yOf (d, plot), plot.getX(), plot.getRight());
+            }
+            juce::Path line, fill;
+            const int points = (int) curve.size();
+            for (int i = 0; i < points; ++i)
+            {
+                const float x = plot.getX() + plot.getWidth() * (float) i / (float) (points - 1);
+                const float y = yOf (curve[(size_t) i], plot);
+                i == 0 ? line.startNewSubPath (x, y) : line.lineTo (x, y);
+            }
+            fill = line;
+            fill.lineTo (plot.getRight(), plot.getBottom());
+            fill.lineTo (plot.getX(), plot.getBottom());
+            fill.closeSubPath();
+            g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.35f), 0.0f, plot.getY(), colour.withAlpha (0.03f), 0.0f, plot.getBottom(), false));
+            g.fillPath (fill);
+            g.setColour (colour);
+            g.strokePath (line, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setFont (juce::FontOptions (9.0f));   // the frequency labels, over the curve
+            for (float hz : decades)
+            {
+                const float x = plot.getX() + plot.getWidth() * Fourier::Analyser::xOf (hz);
+                g.setColour (VoidColours::textDim.withAlpha (0.8f));
+                g.drawText (hz >= 1000.0f ? juce::String ((int) hz / 1000) + "k" : juce::String ((int) hz),
+                            juce::Rectangle<float> (x + 2.0f, plot.getBottom() - 11.0f, 24.0f, 10.0f), juce::Justification::left, false);
+            }
+
+            // the loudest frequency, and its note
+            auto label = r.reduced (6.0f, 2.0f).removeFromTop (14.0f);
+            g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+            g.setColour (colour);
+            g.drawText ("FFT", label, juce::Justification::centredLeft, false);
+            if (peakDb > -80.0f && peakHz > Fourier::lowHz)
+            {
+                const int note = juce::roundToInt (69.0 + 12.0 * std::log2 (peakHz / 440.0));
+                const juce::String hz = peakHz >= 1000.0f ? juce::String (peakHz / 1000.0f, 2) + " kHz" : juce::String (juce::roundToInt (peakHz)) + " Hz";
+                g.setColour (VoidColours::text);
+                g.setFont (juce::FontOptions (10.0f));
+                g.drawText (hz + "  " + juce::MidiMessage::getMidiNoteName (note, true, true, 4), label, juce::Justification::centredRight, false);
+            }
+        }
+        // ---- the spectrogram: the spectrum over time
+        {
+            const auto r = spectrogramArea.toFloat();
+            g.setColour (juce::Colour (0xff17181b));
+            g.fillRoundedRectangle (r, 4.0f);
+            if (spectrogram.isValid())
+                g.drawImageAt (spectrogram, spectrogramArea.getX() + 1, spectrogramArea.getY() + 1);
+            g.setColour (colour.withAlpha (0.5f));
+            g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+            g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
+            g.setColour (juce::Colours::white.withAlpha (0.55f));
+            g.drawText ("SPECTROGRAM", r.reduced (6.0f, 3.0f), juce::Justification::topLeft, false);
+            if (freeze.getToggleState())
+                g.drawText ("FROZEN", r.reduced (6.0f, 3.0f), juce::Justification::topRight, false);
+        }
+    }
+
+private:
+    static float yOf (float db, juce::Rectangle<float> plot)
+    {
+        const float t = (db - Fourier::floorDb) / (Fourier::topDb - Fourier::floorDb);
+        return plot.getBottom() - juce::jlimit (0.0f, 1.0f, t) * plot.getHeight();
+    }
+
+    void timerCallback() override
+    {
+        const auto written = processor.getFourierRing().totalWritten();
+        if (written == lastWritten) return;   // nothing new played (the host is stopped): hold the picture
+        lastWritten = written;
+        update();
+    }
+
+    SynthProcessor& processor;
+    Fourier::Analyser analyser;
+    std::vector<float> samples, curve;
+    std::array<juce::TextButton, 4> sizeButtons;
+    juce::TextButton freeze;
+    juce::Rectangle<int> spectrumArea, spectrogramArea;
+    juce::Image spectrogram;
+    float peakHz = 0.0f, peakDb = Fourier::floorDb;
+    long long lastWritten = -1;
+};
+
 class SynthEditor : public juce::AudioProcessorEditor,
                     public juce::FileDragAndDropTarget,
                     private juce::ValueTree::Listener,
@@ -370,7 +588,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int editorWidth = 1200, editorHeight = 740;
+    static constexpr int editorWidth = 1400, editorHeight = 740;
 
     // drop audio files or folders anywhere on the window to load them into the sampler
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
@@ -378,10 +596,12 @@ public:
     static juce::StringArray audioFilesIn (const juce::StringArray& filesOrFolders);
     void loadIntoSampler (const juce::StringArray& files);
 
+    FourierView& getFourierView() { return *fourierView; }   // for the tests
+
 private:
     // the panels on screen, left to right, top to bottom
-    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, master, numPanels };
-    struct Panel { const char* title; juce::Colour colour; int numKnobs; juce::Rectangle<int> bounds; };
+    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, fourier, master, numPanels };
+    struct Panel { const char* title; juce::Colour colour; int numKnobs; juce::Rectangle<int> bounds; int cellW = 58; };   // cellW: the width of one knob
 
     struct Knob
     {
@@ -433,6 +653,7 @@ private:
     // REYNOLDS
     void setRegime (Reynolds::Regime);
     std::unique_ptr<FlowGraph> flowGraph;
+    std::unique_ptr<FourierView> fourierView;
     juce::TextButton reynoldsOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> reynoldsOnAttachment;
     bool infernoLit = false;
