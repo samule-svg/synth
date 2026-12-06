@@ -9,8 +9,8 @@ namespace Presets
     struct Value  { const char* id; float number; const char* choice; };   // choice != nullptr: a choice, by name
     struct Preset { const char* name; int category; const Value* values; int numValues; };
 
-    constexpr int numCategories = 11;
-    inline const char* const categoryNames[numCategories] = { "INIT", "BASS", "LEAD", "PAD", "KEYS", "PIANO", "PIPE ORGAN", "DRIVE", "INFERNO", "PLUCK", "FX" };
+    constexpr int numCategories = 14;
+    inline const char* const categoryNames[numCategories] = { "INIT", "BASS", "LEAD", "PAD", "KEYS", "PIANO", "PIPE ORGAN", "DRIVE", "INFERNO", "PLUCK", "FX", "REYNOLDS", "LORENTZ", "FOURIER" };
 
     inline const Value v0[] =   // INIT / Init
     {
@@ -1163,8 +1163,691 @@ namespace Presets
         { "flt_env", 0.0f, nullptr }, { "flt_key", 0.0f, nullptr }, { "amp_decay", 0.3f, nullptr },
         { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.2f, nullptr }
     };
+    inline const Value v129[] =   // REYNOLDS / Still Water
+    {
+        { "master_volume", -6.2f, nullptr }, { "osc2_fine", 5.0f, nullptr }, { "flt_cutoff", 2500.0f, nullptr },
+        { "flt_env", 0.15f, nullptr }, { "amp_attack", 0.4f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 1.5f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 600.0f, nullptr },
+        { "re_depth", 12.0f, nullptr }, { "re_speed", 0.6f, nullptr }
+    };
+    inline const Value v130[] =   // REYNOLDS / Tape Drift Keys
+    {
+        { "master_volume", -4.2f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.3f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 1800.0f, nullptr }, { "flt_env", 0.3f, nullptr },
+        { "fenv_decay", 0.6f, nullptr }, { "fenv_sustain", 0.2f, nullptr }, { "amp_decay", 2.5f, nullptr },
+        { "amp_sustain", 0.2f, nullptr }, { "amp_release", 0.5f, nullptr }, { "amp_vel", 0.6f, nullptr },
+        { "re_on", 1.0f, nullptr }, { "re_number", 1200.0f, nullptr }, { "re_depth", 15.0f, nullptr },
+        { "re_speed", 0.8f, nullptr }
+    };
+    inline const Value v131[] =   // REYNOLDS / Laminar Pad
+    {
+        { "master_volume", -6.3f, nullptr }, { "uni_voices", 4.0f, nullptr }, { "uni_detune", 0.25f, nullptr },
+        { "uni_spread", 0.8f, nullptr }, { "flt_cutoff", 1600.0f, nullptr }, { "flt_env", 0.1f, nullptr },
+        { "amp_attack", 1.2f, nullptr }, { "amp_sustain", 0.9f, nullptr }, { "amp_release", 2.5f, nullptr },
+        { "re_on", 1.0f, nullptr }, { "re_number", 900.0f, nullptr }, { "re_depth", 25.0f, nullptr },
+        { "re_speed", 0.4f, nullptr }
+    };
+    inline const Value v132[] =   // REYNOLDS / Glass Lake
+    {
+        { "master_volume", -5.7f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_semi", 7.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.25f, nullptr }, { "flt_cutoff", 9000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "amp_attack", 0.01f, nullptr }, { "amp_decay", 3.0f, nullptr }, { "amp_sustain", 0.0f, nullptr },
+        { "amp_release", 1.8f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 400.0f, nullptr },
+        { "re_depth", 10.0f, nullptr }, { "re_speed", 0.5f, nullptr }
+    };
+    inline const Value v133[] =   // REYNOLDS / Slow Current
+    {
+        { "master_volume", -0.6f, nullptr }, { "osc1_octave", -1.0f, nullptr }, { "osc2_fine", -7.0f, nullptr },
+        { "uni_voices", 2.0f, nullptr }, { "uni_detune", 0.2f, nullptr }, { "flt_cutoff", 900.0f, nullptr },
+        { "flt_res", 0.2f, nullptr }, { "flt_env", 0.1f, nullptr }, { "voice_mode", 0.0f, "Mono" },
+        { "glide", 0.05f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 1800.0f, nullptr },
+        { "re_depth", 30.0f, nullptr }, { "re_speed", 0.3f, nullptr }
+    };
+    inline const Value v134[] =   // REYNOLDS / Warm Flow Strings
+    {
+        { "master_volume", -6.6f, nullptr }, { "osc2_fine", -9.0f, nullptr }, { "uni_voices", 6.0f, nullptr },
+        { "uni_detune", 0.35f, nullptr }, { "uni_spread", 1.0f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 3500.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_attack", 0.4f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 1.0f, nullptr }, { "re_on", 1.0f, nullptr },
+        { "re_number", 1500.0f, nullptr }, { "re_depth", 20.0f, nullptr }, { "re_speed", 0.7f, nullptr }
+    };
+    inline const Value v135[] =   // REYNOLDS / Honey Lead
+    {
+        { "master_volume", 1.3f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 4000.0f, nullptr }, { "flt_env", 0.1f, nullptr }, { "voice_mode", 0.0f, "Legato" },
+        { "glide", 0.06f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 2000.0f, nullptr },
+        { "re_depth", 35.0f, nullptr }, { "re_speed", 1.2f, nullptr }
+    };
+    inline const Value v136[] =   // REYNOLDS / Smooth Stream Bass
+    {
+        { "master_volume", -1.5f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc1_octave", -1.0f, nullptr },
+        { "osc2_on", 0.0f, nullptr }, { "sub_level", 0.4f, nullptr }, { "flt_cutoff", 600.0f, nullptr },
+        { "flt_env", 0.1f, nullptr }, { "voice_mode", 0.0f, "Mono" }, { "re_on", 1.0f, nullptr },
+        { "re_number", 1000.0f, nullptr }, { "re_depth", 18.0f, nullptr }, { "re_speed", 0.9f, nullptr }
+    };
+    inline const Value v137[] =   // REYNOLDS / Viscous Choir
+    {
+        { "master_volume", -9.1f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.35f, nullptr },
+        { "uni_voices", 5.0f, nullptr }, { "uni_detune", 0.3f, nullptr }, { "uni_spread", 0.9f, nullptr },
+        { "flt_cutoff", 1100.0f, nullptr }, { "flt_res", 0.25f, nullptr }, { "flt_env", 0.1f, nullptr },
+        { "amp_attack", 1.0f, nullptr }, { "amp_sustain", 0.9f, nullptr }, { "amp_release", 2.2f, nullptr },
+        { "re_on", 1.0f, nullptr }, { "re_number", 700.0f, nullptr }, { "re_depth", 22.0f, nullptr },
+        { "re_speed", 0.35f, nullptr }
+    };
+    inline const Value v138[] =   // REYNOLDS / Pipe Flow Organ
+    {
+        { "master_volume", -11.0f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.5f, nullptr },
+        { "sub_level", 0.3f, nullptr }, { "flt_cutoff", 7000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "amp_attack", 0.01f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 0.1f, nullptr },
+        { "amp_vel", 0.0f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 2200.0f, nullptr },
+        { "re_depth", 12.0f, nullptr }, { "re_speed", 1.5f, nullptr }
+    };
+    inline const Value v139[] =   // REYNOLDS / First Eddies
+    {
+        { "master_volume", -7.4f, nullptr }, { "osc2_fine", 6.0f, nullptr }, { "flt_cutoff", 2800.0f, nullptr },
+        { "flt_env", 0.2f, nullptr }, { "amp_attack", 0.2f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 1.0f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 2600.0f, nullptr },
+        { "re_depth", 40.0f, nullptr }, { "re_speed", 1.0f, nullptr }
+    };
+    inline const Value v140[] =   // REYNOLDS / Puff Pad
+    {
+        { "master_volume", -6.3f, nullptr }, { "uni_voices", 4.0f, nullptr }, { "uni_detune", 0.3f, nullptr },
+        { "uni_spread", 0.9f, nullptr }, { "flt_cutoff", 1400.0f, nullptr }, { "flt_env", 0.15f, nullptr },
+        { "amp_attack", 0.9f, nullptr }, { "amp_sustain", 0.9f, nullptr }, { "amp_release", 2.5f, nullptr },
+        { "re_on", 1.0f, nullptr }, { "re_number", 3000.0f, nullptr }, { "re_depth", 45.0f, nullptr },
+        { "re_speed", 0.7f, nullptr }
+    };
+    inline const Value v141[] =   // REYNOLDS / Intermittent Lead
+    {
+        { "master_volume", -3.9f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.4f, nullptr },
+        { "osc2_fine", 7.0f, nullptr }, { "osc2_level", 0.4f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 3200.0f, nullptr }, { "flt_res", 0.2f, nullptr }, { "voice_mode", 0.0f, "Legato" },
+        { "glide", 0.05f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 3200.0f, nullptr },
+        { "re_depth", 60.0f, nullptr }, { "re_speed", 1.3f, nullptr }
+    };
+    inline const Value v142[] =   // REYNOLDS / Gusty Keys
+    {
+        { "master_volume", -3.5f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc2_fine", 4.0f, nullptr },
+        { "osc2_level", 0.3f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 1500.0f, nullptr },
+        { "flt_env", 0.35f, nullptr }, { "fenv_decay", 0.5f, nullptr }, { "fenv_sustain", 0.15f, nullptr },
+        { "amp_decay", 2.0f, nullptr }, { "amp_sustain", 0.2f, nullptr }, { "amp_release", 0.4f, nullptr },
+        { "amp_vel", 0.6f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 2900.0f, nullptr },
+        { "re_depth", 35.0f, nullptr }, { "re_speed", 1.0f, nullptr }
+    };
+    inline const Value v143[] =   // REYNOLDS / Wavering Bass
+    {
+        { "master_volume", -2.6f, nullptr }, { "osc1_octave", -1.0f, nullptr }, { "osc2_wave", 0.0f, "Square" },
+        { "osc2_octave", -1.0f, nullptr }, { "osc2_level", 0.5f, nullptr }, { "flt_cutoff", 500.0f, nullptr },
+        { "flt_res", 0.3f, nullptr }, { "flt_env", 0.25f, nullptr }, { "voice_mode", 0.0f, "Mono" },
+        { "re_on", 1.0f, nullptr }, { "re_number", 3300.0f, nullptr }, { "re_depth", 30.0f, nullptr },
+        { "re_speed", 1.2f, nullptr }
+    };
+    inline const Value v144[] =   // REYNOLDS / Breaking Wave
+    {
+        { "master_volume", 6.0f, nullptr }, { "osc1_on", 0.0f, nullptr }, { "osc2_on", 0.0f, nullptr },
+        { "noise_level", 0.8f, nullptr }, { "flt_type", 0.0f, "BP 12" }, { "flt_cutoff", 900.0f, nullptr },
+        { "flt_res", 0.5f, nullptr }, { "flt_env", 0.0f, nullptr }, { "flt_key", 0.0f, nullptr },
+        { "lfo_wave", 0.0f, "Triangle" }, { "lfo_cutoff", 0.4f, nullptr }, { "lfo_rate", 0.1f, nullptr },
+        { "amp_attack", 1.0f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 2.0f, nullptr },
+        { "re_on", 1.0f, nullptr }, { "re_number", 3500.0f, nullptr }, { "re_depth", 80.0f, nullptr },
+        { "re_speed", 0.8f, nullptr }
+    };
+    inline const Value v145[] =   // REYNOLDS / Unsteady Strings
+    {
+        { "master_volume", -6.7f, nullptr }, { "osc2_fine", -8.0f, nullptr }, { "uni_voices", 6.0f, nullptr },
+        { "uni_detune", 0.4f, nullptr }, { "uni_spread", 1.0f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 3000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_attack", 0.35f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 0.9f, nullptr }, { "re_on", 1.0f, nullptr },
+        { "re_number", 2700.0f, nullptr }, { "re_depth", 30.0f, nullptr }, { "re_speed", 0.9f, nullptr }
+    };
+    inline const Value v146[] =   // REYNOLDS / Flicker Bells
+    {
+        { "master_volume", -5.7f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 2.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.3f, nullptr },
+        { "flt_cutoff", 10000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_decay", 2.2f, nullptr },
+        { "amp_sustain", 0.0f, nullptr }, { "amp_release", 1.2f, nullptr }, { "re_on", 1.0f, nullptr },
+        { "re_number", 3100.0f, nullptr }, { "re_depth", 25.0f, nullptr }, { "re_speed", 1.5f, nullptr }
+    };
+    inline const Value v147[] =   // REYNOLDS / Critical Point
+    {
+        { "master_volume", 1.0f, nullptr }, { "osc2_semi", 7.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.5f, nullptr }, { "flt_cutoff", 2200.0f, nullptr }, { "flt_res", 0.3f, nullptr },
+        { "flt_env", 0.25f, nullptr }, { "voice_mode", 0.0f, "Mono" }, { "glide", 0.04f, nullptr },
+        { "re_on", 1.0f, nullptr }, { "re_number", 3900.0f, nullptr }, { "re_depth", 55.0f, nullptr },
+        { "re_speed", 1.1f, nullptr }
+    };
+    inline const Value v148[] =   // REYNOLDS / Onset Arp
+    {
+        { "master_volume", -0.1f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.3f, nullptr },
+        { "osc2_on", 0.0f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 1000.0f, nullptr },
+        { "flt_res", 0.5f, nullptr }, { "flt_env", 0.5f, nullptr }, { "fenv_decay", 0.12f, nullptr },
+        { "fenv_sustain", 0.0f, nullptr }, { "amp_decay", 0.2f, nullptr }, { "amp_sustain", 0.0f, nullptr },
+        { "amp_release", 0.1f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 3400.0f, nullptr },
+        { "re_depth", 40.0f, nullptr }, { "re_speed", 2.0f, nullptr }
+    };
+    inline const Value v149[] =   // REYNOLDS / Turbulent Lead
+    {
+        { "master_volume", -1.0f, nullptr }, { "osc2_fine", 7.0f, nullptr }, { "osc2_level", 0.5f, nullptr },
+        { "flt_cutoff", 3000.0f, nullptr }, { "flt_res", 0.2f, nullptr }, { "flt_env", 0.2f, nullptr },
+        { "voice_mode", 0.0f, "Legato" }, { "glide", 0.04f, nullptr }, { "re_on", 1.0f, nullptr },
+        { "re_number", 8000.0f, nullptr }, { "re_depth", 50.0f, nullptr }, { "re_speed", 1.0f, nullptr }
+    };
+    inline const Value v150[] =   // REYNOLDS / Storm Pad
+    {
+        { "master_volume", -5.9f, nullptr }, { "uni_voices", 5.0f, nullptr }, { "uni_detune", 0.35f, nullptr },
+        { "uni_spread", 1.0f, nullptr }, { "noise_level", 0.1f, nullptr }, { "flt_cutoff", 1500.0f, nullptr },
+        { "flt_res", 0.2f, nullptr }, { "flt_env", 0.1f, nullptr }, { "amp_attack", 1.0f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 3.0f, nullptr }, { "re_on", 1.0f, nullptr },
+        { "re_number", 20000.0f, nullptr }, { "re_depth", 70.0f, nullptr }, { "re_speed", 0.6f, nullptr }
+    };
+    inline const Value v151[] =   // REYNOLDS / Kolmogorov Cascade
+    {
+        { "master_volume", -7.4f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.4f, nullptr },
+        { "flt_cutoff", 8000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_attack", 0.05f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 1.0f, nullptr }, { "re_on", 1.0f, nullptr },
+        { "re_number", 50000.0f, nullptr }, { "re_depth", 40.0f, nullptr }, { "re_speed", 1.5f, nullptr }
+    };
+    inline const Value v152[] =   // REYNOLDS / Lorenz Attractor
+    {
+        { "master_volume", 1.3f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 5000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "voice_mode", 0.0f, "Mono" },
+        { "glide", 0.08f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 12000.0f, nullptr },
+        { "re_depth", 200.0f, nullptr }, { "re_speed", 0.5f, nullptr }
+    };
+    inline const Value v153[] =   // REYNOLDS / Vortex Street
+    {
+        { "master_volume", -10.5f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.45f, nullptr },
+        { "osc2_wave", 0.0f, "Square" }, { "osc2_fine", -6.0f, nullptr }, { "osc2_level", 0.5f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 2000.0f, nullptr }, { "flt_res", 0.35f, nullptr },
+        { "flt_env", 0.2f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 6000.0f, nullptr },
+        { "re_depth", 45.0f, nullptr }, { "re_speed", 2.0f, nullptr }
+    };
+    inline const Value v154[] =   // REYNOLDS / Rapids Bass
+    {
+        { "master_volume", -1.7f, nullptr }, { "osc1_octave", -1.0f, nullptr }, { "osc2_octave", -1.0f, nullptr },
+        { "osc2_fine", 12.0f, nullptr }, { "osc2_level", 0.7f, nullptr }, { "sub_level", 0.3f, nullptr },
+        { "flt_cutoff", 700.0f, nullptr }, { "flt_res", 0.25f, nullptr }, { "flt_env", 0.2f, nullptr },
+        { "voice_mode", 0.0f, "Mono" }, { "re_on", 1.0f, nullptr }, { "re_number", 9000.0f, nullptr },
+        { "re_depth", 35.0f, nullptr }, { "re_speed", 1.4f, nullptr }
+    };
+    inline const Value v155[] =   // REYNOLDS / Jet Wash
+    {
+        { "master_volume", 4.7f, nullptr }, { "osc1_on", 0.0f, nullptr }, { "osc2_on", 0.0f, nullptr },
+        { "noise_level", 0.9f, nullptr }, { "flt_type", 0.0f, "BP 12" }, { "flt_cutoff", 1500.0f, nullptr },
+        { "flt_res", 0.65f, nullptr }, { "flt_env", 0.0f, nullptr }, { "flt_key", 1.0f, nullptr },
+        { "amp_attack", 0.3f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 1.5f, nullptr },
+        { "re_on", 1.0f, nullptr }, { "re_number", 100000.0f, nullptr }, { "re_depth", 200.0f, nullptr },
+        { "re_speed", 3.0f, nullptr }
+    };
+    inline const Value v156[] =   // REYNOLDS / Chaos Bells
+    {
+        { "master_volume", -6.0f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_semi", 6.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.35f, nullptr }, { "flt_cutoff", 12000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "amp_decay", 2.5f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 1.5f, nullptr },
+        { "re_on", 1.0f, nullptr }, { "re_number", 15000.0f, nullptr }, { "re_depth", 60.0f, nullptr },
+        { "re_speed", 1.0f, nullptr }
+    };
+    inline const Value v157[] =   // REYNOLDS / Hurricane
+    {
+        { "master_volume", -5.0f, nullptr }, { "uni_voices", 7.0f, nullptr }, { "uni_detune", 0.5f, nullptr },
+        { "uni_spread", 1.0f, nullptr }, { "osc2_octave", -1.0f, nullptr }, { "osc2_level", 0.4f, nullptr },
+        { "flt_cutoff", 2500.0f, nullptr }, { "flt_res", 0.3f, nullptr }, { "flt_env", 0.15f, nullptr },
+        { "amp_attack", 0.5f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 2.0f, nullptr },
+        { "voice_count", 8.0f, nullptr }, { "re_on", 1.0f, nullptr }, { "re_number", 100000.0f, nullptr },
+        { "re_depth", 120.0f, nullptr }, { "re_speed", 1.8f, nullptr }
+    };
+    inline const Value v158[] =   // REYNOLDS / Seasick Organ
+    {
+        { "master_volume", -10.4f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Square" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.25f, nullptr },
+        { "sub_level", 0.3f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 4000.0f, nullptr },
+        { "flt_env", 0.0f, nullptr }, { "amp_attack", 0.01f, nullptr }, { "amp_sustain", 1.0f, nullptr },
+        { "amp_release", 0.1f, nullptr }, { "amp_vel", 0.0f, nullptr }, { "re_on", 1.0f, nullptr },
+        { "re_number", 5000.0f, nullptr }, { "re_depth", 40.0f, nullptr }, { "re_speed", 0.4f, nullptr }
+    };
+    inline const Value v159[] =   // LORENTZ / Octave Approach
+    {
+        { "master_volume", -8.0f, nullptr }, { "osc1_octave", -1.0f, nullptr }, { "osc2_octave", -1.0f, nullptr },
+        { "osc2_fine", 6.0f, nullptr }, { "flt_cutoff", 1500.0f, nullptr }, { "flt_env", 0.3f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.6f, nullptr }, { "lz_angle", 0.0f, nullptr },
+        { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v160[] =   // LORENTZ / Fifth Flyby
+    {
+        { "master_volume", 0.5f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_semi", 7.0f, nullptr },
+        { "osc2_level", 0.4f, nullptr }, { "flt_cutoff", 2500.0f, nullptr }, { "flt_env", 0.2f, nullptr },
+        { "voice_mode", 0.0f, "Legato" }, { "glide", 0.05f, nullptr }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.3846f, nullptr }, { "lz_angle", 0.0f, nullptr }, { "lz_time", 0.0f, nullptr }
+    };
+    inline const Value v161[] =   // LORENTZ / Blueshift Lead
+    {
+        { "master_volume", -4.3f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.4f, nullptr },
+        { "osc2_fine", 7.0f, nullptr }, { "osc2_level", 0.4f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 2800.0f, nullptr }, { "flt_res", 0.2f, nullptr }, { "voice_mode", 0.0f, "Legato" },
+        { "glide", 0.05f, nullptr }, { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.28f, nullptr },
+        { "lz_angle", 0.0f, nullptr }, { "lz_time", 50.0f, nullptr }
+    };
+    inline const Value v162[] =   // LORENTZ / Incoming Bells
+    {
+        { "master_volume", -5.9f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_semi", 7.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.3f, nullptr }, { "flt_cutoff", 9000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "amp_decay", 3.0f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 1.5f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.2195f, nullptr }, { "lz_angle", 0.0f, nullptr },
+        { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v163[] =   // LORENTZ / Head-On Pluck
+    {
+        { "master_volume", -4.0f, nullptr }, { "osc1_octave", -1.0f, nullptr }, { "osc2_fine", 8.0f, nullptr },
+        { "osc2_level", 0.6f, nullptr }, { "flt_cutoff", 500.0f, nullptr }, { "flt_res", 0.25f, nullptr },
+        { "flt_env", 0.6f, nullptr }, { "fenv_decay", 0.4f, nullptr }, { "fenv_sustain", 0.0f, nullptr },
+        { "amp_decay", 0.8f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.4f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.6f, nullptr }, { "lz_angle", 0.0f, nullptr },
+        { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v164[] =   // LORENTZ / Relativistic Arp
+    {
+        { "master_volume", 1.0f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.3f, nullptr },
+        { "osc1_octave", -2.0f, nullptr }, { "osc2_on", 0.0f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 400.0f, nullptr }, { "flt_res", 0.5f, nullptr }, { "flt_env", 0.5f, nullptr },
+        { "fenv_decay", 0.3f, nullptr }, { "fenv_sustain", 0.0f, nullptr }, { "amp_decay", 0.5f, nullptr },
+        { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.2f, nullptr }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.882f, nullptr }, { "lz_angle", 0.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v165[] =   // LORENTZ / Quasar
+    {
+        { "master_volume", -5.6f, nullptr }, { "uni_voices", 5.0f, nullptr }, { "uni_detune", 0.3f, nullptr },
+        { "uni_spread", 1.0f, nullptr }, { "osc1_octave", -2.0f, nullptr }, { "osc2_octave", -2.0f, nullptr },
+        { "flt_cutoff", 500.0f, nullptr }, { "flt_env", 0.2f, nullptr }, { "amp_attack", 2.5f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 6.0f, nullptr }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.882f, nullptr }, { "lz_angle", 10.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v166[] =   // LORENTZ / Third Approach Pad
+    {
+        { "master_volume", -6.1f, nullptr }, { "osc2_fine", -8.0f, nullptr }, { "uni_voices", 4.0f, nullptr },
+        { "uni_detune", 0.3f, nullptr }, { "uni_spread", 0.9f, nullptr }, { "flt_cutoff", 1800.0f, nullptr },
+        { "flt_env", 0.1f, nullptr }, { "amp_attack", 0.9f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 2.5f, nullptr }, { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.2195f, nullptr },
+        { "lz_angle", 0.0f, nullptr }, { "lz_time", 0.0f, nullptr }
+    };
+    inline const Value v167[] =   // LORENTZ / Blue Organ
+    {
+        { "master_volume", -11.0f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.5f, nullptr },
+        { "sub_level", 0.3f, nullptr }, { "flt_cutoff", 6000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "amp_attack", 0.01f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 0.1f, nullptr },
+        { "amp_vel", 0.0f, nullptr }, { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.1f, nullptr },
+        { "lz_angle", 30.0f, nullptr }, { "lz_time", 0.0f, nullptr }
+    };
+    inline const Value v168[] =   // LORENTZ / Angled Approach
+    {
+        { "master_volume", -6.2f, nullptr }, { "osc2_semi", 5.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.4f, nullptr }, { "flt_cutoff", 2000.0f, nullptr }, { "flt_env", 0.25f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.5f, nullptr }, { "lz_angle", 45.0f, nullptr },
+        { "lz_time", 60.0f, nullptr }
+    };
+    inline const Value v169[] =   // LORENTZ / Octave Recession
+    {
+        { "master_volume", -8.5f, nullptr }, { "osc1_octave", 1.0f, nullptr }, { "osc2_octave", 1.0f, nullptr },
+        { "osc2_fine", 6.0f, nullptr }, { "flt_cutoff", 3000.0f, nullptr }, { "flt_env", 0.25f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.6f, nullptr }, { "lz_angle", 180.0f, nullptr },
+        { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v170[] =   // LORENTZ / Redshift Bass
+    {
+        { "master_volume", -4.3f, nullptr }, { "osc2_wave", 0.0f, "Square" }, { "osc2_level", 0.6f, nullptr },
+        { "sub_level", 0.4f, nullptr }, { "flt_cutoff", 1400.0f, nullptr }, { "flt_res", 0.25f, nullptr },
+        { "flt_env", 0.3f, nullptr }, { "voice_mode", 0.0f, "Mono" }, { "glide", 0.03f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.6f, nullptr }, { "lz_angle", 180.0f, nullptr },
+        { "lz_time", 0.0f, nullptr }
+    };
+    inline const Value v171[] =   // LORENTZ / Departing Choir
+    {
+        { "master_volume", -9.9f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.35f, nullptr },
+        { "uni_voices", 5.0f, nullptr }, { "uni_detune", 0.3f, nullptr }, { "uni_spread", 1.0f, nullptr },
+        { "flt_cutoff", 1400.0f, nullptr }, { "flt_res", 0.25f, nullptr }, { "flt_env", 0.1f, nullptr },
+        { "amp_attack", 0.6f, nullptr }, { "amp_sustain", 0.9f, nullptr }, { "amp_release", 1.5f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.3846f, nullptr }, { "lz_angle", 180.0f, nullptr },
+        { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v172[] =   // LORENTZ / Fading Probe
+    {
+        { "master_volume", -7.2f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc1_octave", 1.0f, nullptr },
+        { "osc2_wave", 0.0f, "Square" }, { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.15f, nullptr }, { "flt_cutoff", 8000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "lfo_wave", 0.0f, "Square" }, { "lfo_amp", 0.6f, nullptr }, { "lfo_rate", 4.0f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.75f, nullptr }, { "lz_angle", 170.0f, nullptr },
+        { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v173[] =   // LORENTZ / Event Horizon
+    {
+        { "master_volume", -0.3f, nullptr }, { "uni_voices", 6.0f, nullptr }, { "uni_detune", 0.4f, nullptr },
+        { "uni_spread", 1.0f, nullptr }, { "osc1_octave", 1.0f, nullptr }, { "osc2_octave", 1.0f, nullptr },
+        { "flt_cutoff", 2500.0f, nullptr }, { "flt_env", 0.1f, nullptr }, { "amp_attack", 0.5f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 1.5f, nullptr }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.99f, nullptr }, { "lz_angle", 180.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v174[] =   // LORENTZ / Slow Motion Keys
+    {
+        { "master_volume", -3.9f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc1_octave", 1.0f, nullptr },
+        { "osc2_fine", 4.0f, nullptr }, { "osc2_level", 0.3f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 2500.0f, nullptr }, { "flt_env", 0.35f, nullptr }, { "fenv_decay", 0.5f, nullptr },
+        { "fenv_sustain", 0.15f, nullptr }, { "amp_decay", 1.5f, nullptr }, { "amp_sustain", 0.2f, nullptr },
+        { "amp_release", 0.4f, nullptr }, { "amp_vel", 0.6f, nullptr }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.6f, nullptr }, { "lz_angle", 180.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v175[] =   // LORENTZ / Red Giant Pad
+    {
+        { "master_volume", -6.1f, nullptr }, { "osc2_fine", 9.0f, nullptr }, { "uni_voices", 4.0f, nullptr },
+        { "uni_detune", 0.3f, nullptr }, { "uni_spread", 0.9f, nullptr }, { "flt_cutoff", 2200.0f, nullptr },
+        { "flt_env", 0.1f, nullptr }, { "amp_attack", 0.6f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 2.0f, nullptr }, { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.28f, nullptr },
+        { "lz_angle", 180.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v176[] =   // LORENTZ / Receding Siren
+    {
+        { "master_volume", 1.2f, nullptr }, { "osc2_on", 0.0f, nullptr }, { "lfo_wave", 0.0f, "Triangle" },
+        { "lfo_pitch", 0.4f, nullptr }, { "lfo_rate", 1.0f, nullptr }, { "flt_cutoff", 5000.0f, nullptr },
+        { "flt_env", 0.0f, nullptr }, { "voice_mode", 0.0f, "Mono" }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.5f, nullptr }, { "lz_angle", 150.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v177[] =   // LORENTZ / Fourth Down Lead
+    {
+        { "master_volume", -4.1f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.45f, nullptr },
+        { "osc2_fine", 6.0f, nullptr }, { "osc2_level", 0.4f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 3500.0f, nullptr }, { "flt_res", 0.2f, nullptr }, { "voice_mode", 0.0f, "Legato" },
+        { "glide", 0.06f, nullptr }, { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.28f, nullptr },
+        { "lz_angle", 180.0f, nullptr }, { "lz_time", 0.0f, nullptr }
+    };
+    inline const Value v178[] =   // LORENTZ / Cosmic Background
+    {
+        { "master_volume", 4.7f, nullptr }, { "osc1_on", 0.0f, nullptr }, { "osc2_on", 0.0f, nullptr },
+        { "noise_level", 1.0f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 12000.0f, nullptr },
+        { "flt_res", 0.3f, nullptr }, { "flt_env", 0.0f, nullptr }, { "flt_key", 0.0f, nullptr },
+        { "amp_attack", 0.3f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 1.0f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.8f, nullptr }, { "lz_angle", 180.0f, nullptr },
+        { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v179[] =   // LORENTZ / Time Dilation Pad
+    {
+        { "master_volume", -5.6f, nullptr }, { "osc2_fine", -6.0f, nullptr }, { "uni_voices", 4.0f, nullptr },
+        { "uni_detune", 0.25f, nullptr }, { "uni_spread", 0.9f, nullptr }, { "flt_cutoff", 1800.0f, nullptr },
+        { "flt_env", 0.15f, nullptr }, { "amp_attack", 0.8f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 2.0f, nullptr }, { "lfo_amp", 0.15f, nullptr }, { "lfo_rate", 3.0f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.866f, nullptr }, { "lz_angle", 90.0f, nullptr },
+        { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v180[] =   // LORENTZ / Transverse Bells
+    {
+        { "master_volume", -5.8f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 2.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.3f, nullptr },
+        { "flt_cutoff", 12000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_decay", 2.5f, nullptr },
+        { "amp_sustain", 0.0f, nullptr }, { "amp_release", 1.2f, nullptr }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.6f, nullptr }, { "lz_angle", 90.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v181[] =   // LORENTZ / Twin Paradox
+    {
+        { "master_volume", -9.1f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.6f, nullptr },
+        { "flt_cutoff", 2500.0f, nullptr }, { "flt_env", 0.2f, nullptr }, { "lfo_pitch", 0.1f, nullptr },
+        { "lfo_rate", 5.0f, nullptr }, { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.8f, nullptr },
+        { "lz_angle", 90.0f, nullptr }, { "lz_time", 50.0f, nullptr }
+    };
+    inline const Value v182[] =   // LORENTZ / Muon Shower
+    {
+        { "master_volume", -7.0f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.2f, nullptr },
+        { "osc2_on", 0.0f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 1800.0f, nullptr },
+        { "flt_res", 0.6f, nullptr }, { "flt_env", 0.0f, nullptr }, { "lfo_wave", 0.0f, "S&H" },
+        { "lfo_cutoff", 0.5f, nullptr }, { "lfo_rate", 10.0f, nullptr }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.95f, nullptr }, { "lz_angle", 90.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v183[] =   // LORENTZ / Passing Train
+    {
+        { "master_volume", -13.2f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc2_wave", 0.0f, "Square" },
+        { "osc2_semi", 4.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.7f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 2000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "amp_attack", 0.05f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 0.5f, nullptr },
+        { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.4f, nullptr }, { "lz_angle", 95.0f, nullptr },
+        { "lz_time", 0.0f, nullptr }
+    };
+    inline const Value v184[] =   // LORENTZ / Light Clock
+    {
+        { "master_volume", -4.0f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 6000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "lfo_wave", 0.0f, "Square" },
+        { "lfo_amp", 0.8f, nullptr }, { "lfo_rate", 8.0f, nullptr }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.9f, nullptr }, { "lz_angle", 90.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v185[] =   // LORENTZ / No Shift Angle
+    {
+        { "master_volume", -8.4f, nullptr }, { "osc2_fine", 5.0f, nullptr }, { "flt_cutoff", 2500.0f, nullptr },
+        { "flt_env", 0.25f, nullptr }, { "lz_on", 1.0f, nullptr }, { "lz_beta", 0.6f, nullptr },
+        { "lz_angle", 70.5f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v186[] =   // LORENTZ / Lorentz Strings
+    {
+        { "master_volume", -6.9f, nullptr }, { "osc2_fine", -9.0f, nullptr }, { "uni_voices", 6.0f, nullptr },
+        { "uni_detune", 0.4f, nullptr }, { "uni_spread", 1.0f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 3500.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_attack", 0.3f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 1.0f, nullptr }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.5f, nullptr }, { "lz_angle", 110.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v187[] =   // LORENTZ / Warp Drive
+    {
+        { "master_volume", -2.1f, nullptr }, { "osc1_octave", -2.0f, nullptr }, { "osc2_octave", -2.0f, nullptr },
+        { "osc2_fine", 10.0f, nullptr }, { "uni_voices", 3.0f, nullptr }, { "uni_detune", 0.3f, nullptr },
+        { "noise_level", 0.1f, nullptr }, { "flt_cutoff", 400.0f, nullptr }, { "flt_res", 0.4f, nullptr },
+        { "flt_env", 0.3f, nullptr }, { "amp_attack", 0.5f, nullptr }, { "amp_sustain", 1.0f, nullptr },
+        { "amp_release", 2.0f, nullptr }, { "voice_mode", 0.0f, "Mono" }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.97f, nullptr }, { "lz_angle", 20.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v188[] =   // LORENTZ / Relativistic Reese
+    {
+        { "master_volume", -2.6f, nullptr }, { "osc1_octave", -1.0f, nullptr }, { "osc2_octave", -1.0f, nullptr },
+        { "osc2_fine", 18.0f, nullptr }, { "osc2_level", 0.8f, nullptr }, { "uni_voices", 3.0f, nullptr },
+        { "uni_detune", 0.35f, nullptr }, { "uni_spread", 0.3f, nullptr }, { "flt_cutoff", 700.0f, nullptr },
+        { "flt_res", 0.2f, nullptr }, { "voice_mode", 0.0f, "Mono" }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.3f, nullptr }, { "lz_angle", 60.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
+    inline const Value v189[] =   // FOURIER / Pure Sine
+    {
+        { "master_volume", -6.6f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "flt_key", 0.0f, nullptr },
+        { "amp_vel", 0.0f, nullptr }
+    };
+    inline const Value v190[] =   // FOURIER / Harmonic Series
+    {
+        { "master_volume", -4.6f, nullptr }, { "osc2_on", 0.0f, nullptr }, { "flt_cutoff", 20000.0f, nullptr },
+        { "flt_env", 0.0f, nullptr }, { "flt_key", 0.0f, nullptr }
+    };
+    inline const Value v191[] =   // FOURIER / Odd Harmonics
+    {
+        { "master_volume", -8.1f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "flt_key", 0.0f, nullptr }
+    };
+    inline const Value v192[] =   // FOURIER / Triangle Fade
+    {
+        { "master_volume", -3.4f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "flt_key", 0.0f, nullptr }
+    };
+    inline const Value v193[] =   // FOURIER / Pulse Thirds
+    {
+        { "master_volume", -8.1f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.333f, nullptr },
+        { "osc2_on", 0.0f, nullptr }, { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "flt_key", 0.0f, nullptr }
+    };
+    inline const Value v194[] =   // FOURIER / Pulse Fifths
+    {
+        { "master_volume", -7.2f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.2f, nullptr },
+        { "osc2_on", 0.0f, nullptr }, { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "flt_key", 0.0f, nullptr }
+    };
+    inline const Value v195[] =   // FOURIER / Two Sines Beating
+    {
+        { "master_volume", -11.2f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_fine", 3.0f, nullptr }, { "osc2_level", 0.8f, nullptr }, { "flt_cutoff", 20000.0f, nullptr },
+        { "flt_env", 0.0f, nullptr }, { "flt_key", 0.0f, nullptr }
+    };
+    inline const Value v196[] =   // FOURIER / Octave Stack
+    {
+        { "master_volume", -9.6f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.6f, nullptr },
+        { "sub_level", 0.6f, nullptr }, { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }
+    };
+    inline const Value v197[] =   // FOURIER / Fifth Partials
+    {
+        { "master_volume", -9.0f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_semi", 7.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.8f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }
+    };
+    inline const Value v198[] =   // FOURIER / Filter Sweep Up
+    {
+        { "master_volume", -4.9f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.0f, nullptr },
+        { "flt_cutoff", 100.0f, nullptr }, { "flt_res", 0.6f, nullptr }, { "flt_env", 0.85f, nullptr },
+        { "fenv_attack", 3.0f, nullptr }, { "fenv_decay", 1.0f, nullptr }, { "fenv_sustain", 1.0f, nullptr },
+        { "amp_sustain", 1.0f, nullptr }, { "amp_release", 0.5f, nullptr }
+    };
+    inline const Value v199[] =   // FOURIER / Filter Sweep Down
+    {
+        { "master_volume", -3.7f, nullptr }, { "osc2_on", 0.0f, nullptr }, { "flt_cutoff", 150.0f, nullptr },
+        { "flt_res", 0.65f, nullptr }, { "flt_env", 0.85f, nullptr }, { "fenv_attack", 0.001f, nullptr },
+        { "fenv_decay", 3.0f, nullptr }, { "fenv_sustain", 0.0f, nullptr }, { "fenv_release", 1.0f, nullptr }
+    };
+    inline const Value v200[] =   // FOURIER / Resonant Comb
+    {
+        { "master_volume", -12.9f, nullptr }, { "osc2_on", 0.0f, nullptr }, { "flt_type", 0.0f, "BP 12" },
+        { "flt_cutoff", 1200.0f, nullptr }, { "flt_res", 0.85f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "flt_key", 1.0f, nullptr }, { "lfo_wave", 0.0f, "Triangle" }, { "lfo_cutoff", 0.35f, nullptr },
+        { "lfo_rate", 0.2f, nullptr }
+    };
+    inline const Value v201[] =   // FOURIER / Formant Ah
+    {
+        { "master_volume", -9.5f, nullptr }, { "osc2_fine", 4.0f, nullptr }, { "osc2_level", 0.4f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 5000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "eq4_gain", 9.0f, nullptr }, { "eq4_q", 4.0f, nullptr }, { "eq4_freq", 700.0f, nullptr },
+        { "eq6_gain", 7.0f, nullptr }, { "eq6_q", 4.0f, nullptr }, { "eq6_freq", 1150.0f, nullptr },
+        { "eq8_gain", 5.0f, nullptr }, { "eq8_q", 5.0f, nullptr }, { "eq8_freq", 2800.0f, nullptr },
+        { "eq10_gain", -12.0f, nullptr }
+    };
+    inline const Value v202[] =   // FOURIER / Formant Ee
+    {
+        { "master_volume", -10.2f, nullptr }, { "osc2_fine", 4.0f, nullptr }, { "osc2_level", 0.4f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 5000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "eq3_gain", 9.0f, nullptr }, { "eq3_q", 4.0f, nullptr }, { "eq3_freq", 300.0f, nullptr },
+        { "eq7_gain", 8.0f, nullptr }, { "eq7_q", 5.0f, nullptr }, { "eq7_freq", 2300.0f, nullptr },
+        { "eq8_gain", 6.0f, nullptr }, { "eq8_q", 5.0f, nullptr }, { "eq8_freq", 3000.0f, nullptr },
+        { "eq10_gain", -12.0f, nullptr }
+    };
+    inline const Value v203[] =   // FOURIER / White Noise
+    {
+        { "master_volume", 0.9f, nullptr }, { "osc1_on", 0.0f, nullptr }, { "osc2_on", 0.0f, nullptr },
+        { "noise_level", 1.0f, nullptr }, { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "flt_key", 0.0f, nullptr }, { "amp_vel", 0.0f, nullptr }
+    };
+    inline const Value v204[] =   // FOURIER / Noise Band
+    {
+        { "master_volume", 5.7f, nullptr }, { "osc1_on", 0.0f, nullptr }, { "osc2_on", 0.0f, nullptr },
+        { "noise_level", 1.0f, nullptr }, { "flt_type", 0.0f, "BP 12" }, { "flt_cutoff", 1000.0f, nullptr },
+        { "flt_res", 0.75f, nullptr }, { "flt_env", 0.0f, nullptr }, { "flt_key", 1.0f, nullptr }
+    };
+    inline const Value v205[] =   // FOURIER / Pink Slope
+    {
+        { "master_volume", 6.0f, nullptr }, { "osc1_on", 0.0f, nullptr }, { "osc2_on", 0.0f, nullptr },
+        { "noise_level", 1.0f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 2500.0f, nullptr },
+        { "flt_res", 0.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "flt_key", 0.0f, nullptr }
+    };
+    inline const Value v206[] =   // FOURIER / S&H Spectral Steps
+    {
+        { "master_volume", -5.2f, nullptr }, { "osc2_on", 0.0f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 1500.0f, nullptr }, { "flt_res", 0.75f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "lfo_wave", 0.0f, "S&H" }, { "lfo_cutoff", 0.6f, nullptr }, { "lfo_rate", 6.0f, nullptr }
+    };
+    inline const Value v207[] =   // FOURIER / Vibrato Lines
+    {
+        { "master_volume", -7.4f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.5f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "lfo_pitch", 0.2f, nullptr },
+        { "lfo_rate", 5.0f, nullptr }
+    };
+    inline const Value v208[] =   // FOURIER / Siren Chirp
+    {
+        { "master_volume", 1.3f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "lfo_wave", 0.0f, "Saw" },
+        { "lfo_pitch", 0.6f, nullptr }, { "lfo_rate", 0.5f, nullptr }, { "voice_mode", 0.0f, "Mono" }
+    };
+    inline const Value v209[] =   // FOURIER / Folded Sidebands
+    {
+        { "master_volume", -7.4f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "dist_on", 1.0f, nullptr },
+        { "dist_type", 0.0f, "Fold" }, { "dist_drive", 0.55f, nullptr }, { "dist_tone", 20000.0f, nullptr }
+    };
+    inline const Value v210[] =   // FOURIER / Clipped Odd
+    {
+        { "master_volume", -7.4f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "dist_on", 1.0f, nullptr },
+        { "dist_type", 0.0f, "Hard" }, { "dist_drive", 0.6f, nullptr }, { "dist_tone", 20000.0f, nullptr }
+    };
+    inline const Value v211[] =   // FOURIER / Tube Even
+    {
+        { "master_volume", -5.9f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "dist_on", 1.0f, nullptr },
+        { "dist_type", 0.0f, "Tube" }, { "dist_drive", 0.55f, nullptr }, { "dist_aggro", 0.6f, nullptr },
+        { "dist_tone", 20000.0f, nullptr }
+    };
+    inline const Value v212[] =   // FOURIER / Inharmonic Bell
+    {
+        { "master_volume", -9.4f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_semi", 6.0f, nullptr }, { "osc2_fine", 14.0f, nullptr },
+        { "osc2_level", 0.5f, nullptr }, { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "amp_decay", 3.0f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 1.5f, nullptr },
+        { "dist_on", 1.0f, nullptr }, { "dist_type", 0.0f, "Fold" }, { "dist_drive", 0.3f, nullptr },
+        { "dist_tone", 20000.0f, nullptr }
+    };
+    inline const Value v213[] =   // FOURIER / Supersaw Smear
+    {
+        { "master_volume", -4.5f, nullptr }, { "uni_voices", 8.0f, nullptr }, { "uni_detune", 0.6f, nullptr },
+        { "uni_spread", 1.0f, nullptr }, { "osc2_on", 0.0f, nullptr }, { "flt_cutoff", 20000.0f, nullptr },
+        { "flt_env", 0.0f, nullptr }
+    };
+    inline const Value v214[] =   // FOURIER / Sub and Air
+    {
+        { "master_volume", -9.3f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc1_octave", -1.0f, nullptr },
+        { "osc2_on", 0.0f, nullptr }, { "sub_level", 0.7f, nullptr }, { "noise_level", 0.15f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "eq10_gain", 8.0f, nullptr },
+        { "eq1_gain", 3.0f, nullptr }
+    };
+    inline const Value v215[] =   // FOURIER / Bitcrush Aliases
+    {
+        { "master_volume", -6.1f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "dist_on", 1.0f, nullptr },
+        { "dist_type", 0.0f, "Soft" }, { "dist_drive", 0.1f, nullptr }, { "dist_grit", 0.8f, nullptr },
+        { "dist_tone", 20000.0f, nullptr }
+    };
+    inline const Value v216[] =   // FOURIER / Spectral Pluck
+    {
+        { "master_volume", -4.1f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_semi", 12.0f, nullptr },
+        { "osc2_level", 0.4f, nullptr }, { "flt_cutoff", 300.0f, nullptr }, { "flt_res", 0.5f, nullptr },
+        { "flt_env", 0.8f, nullptr }, { "fenv_decay", 0.6f, nullptr }, { "fenv_sustain", 0.0f, nullptr },
+        { "amp_decay", 1.2f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 0.5f, nullptr }
+    };
+    inline const Value v217[] =   // FOURIER / Turbulent Spectrum
+    {
+        { "master_volume", -7.4f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_octave", 1.0f, nullptr },
+        { "osc2_level", 0.4f, nullptr }, { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "re_on", 1.0f, nullptr }, { "re_number", 20000.0f, nullptr }, { "re_depth", 80.0f, nullptr },
+        { "re_speed", 1.0f, nullptr }
+    };
+    inline const Value v218[] =   // FOURIER / Doppler Spectrum
+    {
+        { "master_volume", -8.6f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc2_on", 0.0f, nullptr },
+        { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "lz_on", 1.0f, nullptr },
+        { "lz_beta", 0.6f, nullptr }, { "lz_angle", 180.0f, nullptr }, { "lz_time", 100.0f, nullptr }
+    };
 
-    constexpr int numPresets = 129;
+    constexpr int numPresets = 219;
     inline const Preset presets[numPresets] =
     {
         { "Init", 0, v0, 1 },
@@ -1295,6 +1978,96 @@ namespace Presets
         { "Riser", 10, v125, 13 },
         { "Robot", 10, v126, 10 },
         { "Drone", 10, v127, 14 },
-        { "Noise Hit", 10, v128, 11 }
+        { "Noise Hit", 10, v128, 11 },
+        { "Still Water", 11, v129, 11 },
+        { "Tape Drift Keys", 11, v130, 19 },
+        { "Laminar Pad", 11, v131, 13 },
+        { "Glass Lake", 11, v132, 17 },
+        { "Slow Current", 11, v133, 14 },
+        { "Warm Flow Strings", 11, v134, 15 },
+        { "Honey Lead", 11, v135, 11 },
+        { "Smooth Stream Bass", 11, v136, 12 },
+        { "Viscous Choir", 11, v137, 16 },
+        { "Pipe Flow Organ", 11, v138, 17 },
+        { "First Eddies", 11, v139, 11 },
+        { "Puff Pad", 11, v140, 13 },
+        { "Intermittent Lead", 11, v141, 14 },
+        { "Gusty Keys", 11, v142, 17 },
+        { "Wavering Bass", 11, v143, 13 },
+        { "Breaking Wave", 11, v144, 19 },
+        { "Unsteady Strings", 11, v145, 15 },
+        { "Flicker Bells", 11, v146, 15 },
+        { "Critical Point", 11, v147, 13 },
+        { "Onset Arp", 11, v148, 17 },
+        { "Turbulent Lead", 11, v149, 12 },
+        { "Storm Pad", 11, v150, 15 },
+        { "Kolmogorov Cascade", 11, v151, 15 },
+        { "Lorenz Attractor", 11, v152, 11 },
+        { "Vortex Street", 11, v153, 14 },
+        { "Rapids Bass", 11, v154, 14 },
+        { "Jet Wash", 11, v155, 16 },
+        { "Chaos Bells", 11, v156, 16 },
+        { "Hurricane", 11, v157, 17 },
+        { "Seasick Organ", 11, v158, 18 },
+        { "Octave Approach", 12, v159, 10 },
+        { "Fifth Flyby", 12, v160, 12 },
+        { "Blueshift Lead", 12, v161, 14 },
+        { "Incoming Bells", 12, v162, 16 },
+        { "Head-On Pluck", 12, v163, 16 },
+        { "Relativistic Arp", 12, v164, 18 },
+        { "Quasar", 12, v165, 15 },
+        { "Third Approach Pad", 12, v166, 14 },
+        { "Blue Organ", 12, v167, 17 },
+        { "Angled Approach", 12, v168, 10 },
+        { "Octave Recession", 12, v169, 10 },
+        { "Redshift Bass", 12, v170, 13 },
+        { "Departing Choir", 12, v171, 16 },
+        { "Fading Probe", 12, v172, 16 },
+        { "Event Horizon", 12, v173, 15 },
+        { "Slow Motion Keys", 12, v174, 18 },
+        { "Red Giant Pad", 12, v175, 14 },
+        { "Receding Siren", 12, v176, 12 },
+        { "Fourth Down Lead", 12, v177, 14 },
+        { "Cosmic Background", 12, v178, 16 },
+        { "Time Dilation Pad", 12, v179, 16 },
+        { "Transverse Bells", 12, v180, 15 },
+        { "Twin Paradox", 12, v181, 11 },
+        { "Muon Shower", 12, v182, 15 },
+        { "Passing Train", 12, v183, 16 },
+        { "Light Clock", 12, v184, 12 },
+        { "No Shift Angle", 12, v185, 8 },
+        { "Lorentz Strings", 12, v186, 15 },
+        { "Warp Drive", 12, v187, 18 },
+        { "Relativistic Reese", 12, v188, 15 },
+        { "Pure Sine", 13, v189, 7 },
+        { "Harmonic Series", 13, v190, 5 },
+        { "Odd Harmonics", 13, v191, 6 },
+        { "Triangle Fade", 13, v192, 6 },
+        { "Pulse Thirds", 13, v193, 7 },
+        { "Pulse Fifths", 13, v194, 7 },
+        { "Two Sines Beating", 13, v195, 8 },
+        { "Octave Stack", 13, v196, 9 },
+        { "Fifth Partials", 13, v197, 8 },
+        { "Filter Sweep Up", 13, v198, 11 },
+        { "Filter Sweep Down", 13, v199, 9 },
+        { "Resonant Comb", 13, v200, 10 },
+        { "Formant Ah", 13, v201, 16 },
+        { "Formant Ee", 13, v202, 16 },
+        { "White Noise", 13, v203, 8 },
+        { "Noise Band", 13, v204, 9 },
+        { "Pink Slope", 13, v205, 9 },
+        { "S&H Spectral Steps", 13, v206, 9 },
+        { "Vibrato Lines", 13, v207, 10 },
+        { "Siren Chirp", 13, v208, 9 },
+        { "Folded Sidebands", 13, v209, 9 },
+        { "Clipped Odd", 13, v210, 9 },
+        { "Tube Even", 13, v211, 10 },
+        { "Inharmonic Bell", 13, v212, 16 },
+        { "Supersaw Smear", 13, v213, 7 },
+        { "Sub and Air", 13, v214, 10 },
+        { "Bitcrush Aliases", 13, v215, 10 },
+        { "Spectral Pluck", 13, v216, 12 },
+        { "Turbulent Spectrum", 13, v217, 10 },
+        { "Doppler Spectrum", 13, v218, 9 }
     };
 }

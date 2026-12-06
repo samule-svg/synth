@@ -8,6 +8,7 @@
 #include "PresetSystem.h"
 #include <chrono>
 #include <set>
+#include <map>
 
 namespace
 {
@@ -241,6 +242,33 @@ namespace
             const bool on = p->apvts.getParameter ("dist_on")->getValue() > 0.5f, inferno = p->apvts.getParameter ("dist_inferno")->getValue() > 0.5f;
             check (on && inferno == (cat == "INFERNO"), cat + " preset " + Presets::nameOf (i) + " has DRIVE on" + (cat == "INFERNO" ? " with INFERNO" : ", INFERNO off"));
         }
+        // the REYNOLDS presets use the REYNOLDS section, in all three regimes (10 each); the LORENTZ presets use γ,
+        // coming closer and going away; 30 of each, and 30 FOURIER presets
+        std::map<juce::String, int> perCategory;
+        int regimes[3] = {}, blue = 0, red = 0;
+        for (int i = 0; i < Presets::numPresets; ++i)
+        {
+            const juce::String cat = Presets::categoryNames[Presets::categoryOf (i)];
+            ++perCategory[cat];
+            Presets::apply (p->apvts, i);
+            auto value = [&] (const char* id) { auto* q = p->apvts.getParameter (id); return q->convertFrom0to1 (q->getValue()); };
+            if (cat == "REYNOLDS")
+            {
+                check (value ("re_on") > 0.5f, "REYNOLDS preset " + Presets::nameOf (i) + " has REYNOLDS on");
+                ++regimes[(int) Reynolds::regimeOf (value ("re_number"))];
+            }
+            if (cat == "LORENTZ")
+            {
+                check (value ("lz_on") > 0.5f && value ("lz_beta") > 0.0f, "LORENTZ preset " + Presets::nameOf (i) + " has the boost on");
+                const auto sh = Lorentz::shiftOf (Lorentz::doppler (value ("lz_beta"), value ("lz_angle")));
+                blue += sh == Lorentz::Shift::blue ? 1 : 0;
+                red += sh == Lorentz::Shift::red ? 1 : 0;
+            }
+        }
+        check (regimes[0] == 10 && regimes[1] == 10 && regimes[2] == 10, "REYNOLDS presets: 10 laminar, 10 transitional, 10 turbulent");
+        check (blue >= 8 && red >= 15, "LORENTZ presets: " + juce::String (blue) + " blueshifted, " + juce::String (red) + " redshifted");
+        for (auto* cat : { "REYNOLDS", "LORENTZ", "FOURIER", "DRIVE", "INFERNO" })
+            check (perCategory[cat] == 30, juce::String (cat) + ": 30 presets (" + juce::String (perCategory[cat]) + ")");
         check (quiet == 0, "every preset makes sound");
     }
 
