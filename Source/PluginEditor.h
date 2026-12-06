@@ -283,6 +283,7 @@ public:
         re = p.apvts.getRawParameterValue ("re_number");
         depth = p.apvts.getRawParameterValue ("re_depth");
         on = p.apvts.getRawParameterValue ("re_on");
+        regime = Reynolds::regimeOf (re->load());   // right from the first paint
         startTimerHz (30);
     }
 
@@ -375,6 +376,7 @@ public:
         on = p.apvts.getRawParameterValue ("lz_on");
         beta = p.apvts.getRawParameterValue ("lz_beta");
         angle = p.apvts.getRawParameterValue ("lz_angle");
+        shift = Lorentz::shiftOf (Lorentz::doppler (beta->load(), angle->load()));   // right from the first paint
         setInterceptsMouseClicks (false, false);
         startTimerHz (30);
     }
@@ -850,6 +852,8 @@ private:
     juce::TextButton lorentzOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> lorentzOnAttachment;
     void setShift (Lorentz::Shift);
+    void repaintPanel (int id);
+    bool sizeRestored = false;   // the saved size is applied first, then each resize is remembered
     juce::TextButton reynoldsOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> reynoldsOnAttachment;
     bool infernoLit = false;

@@ -1485,6 +1485,50 @@ namespace
     }
 
     // ------------------------------------------------------------------
+    void testResize (const juce::File& snapshot)
+    {
+        section ("Resizable window");
+        auto p = makeProcessor (2, 48000.0, 512);
+        {
+            std::unique_ptr<SynthEditor> ed (dynamic_cast<SynthEditor*> (p->createEditor()));
+            check (ed != nullptr && ed->isResizable(), "the window is resizable");
+            if (ed == nullptr) return;
+            auto* con = ed->getConstrainer();
+            check (con != nullptr && std::abs (con->getFixedAspectRatio() - 1600.0 / 860.0) < 1e-6
+                   && con->getMinimumWidth() == 800 && con->getMaximumWidth() == 3200, "it keeps its shape, from half to twice the size");
+            for (double scale : { 0.5, 0.75, 1.5, 2.0 })
+            {
+                ed->setSize (juce::roundToInt (1600 * scale), juce::roundToInt (860 * scale));
+                int outside = 0;
+                for (auto* c : ed->getChildren())
+                    if (c->isVisible() && ! ed->getLocalBounds().expanded (1).contains (ed->getLocalArea (c, c->getLocalBounds())))
+                        ++outside;
+                const auto fv = ed->getLocalArea (&ed->getFourierView(), ed->getFourierView().getLocalBounds());
+                check (outside == 0 && std::abs (fv.getWidth() - ed->getFourierView().getWidth() * scale) <= 2.0,
+                       "at " + juce::String (scale, 2) + "x everything scales and stays inside (" + juce::String (outside) + " outside)");
+                auto img = ed->createComponentSnapshot (ed->getLocalBounds());
+                check (img.isValid() && img.getWidth() == ed->getWidth(), "paints at " + juce::String (scale, 2) + "x");
+                if (snapshot != juce::File() && (juce::approximatelyEqual (scale, 0.5) || juce::approximatelyEqual (scale, 1.5)))
+                {
+                    auto f = snapshot.getSiblingFile (snapshot.getFileNameWithoutExtension() + "-x" + juce::String (scale, 1) + ".png");
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (img, o);
+                }
+            }
+            ed->setSize (1200, 645);
+        }
+        // the size comes back with the session
+        juce::MemoryBlock mb;
+        p->getStateInformation (mb);
+        auto q = makeProcessor (2, 48000.0, 512);
+        q->setStateInformation (mb.getData(), (int) mb.getSize());
+        std::unique_ptr<juce::AudioProcessorEditor> ed2 (q->createEditor());
+        check (ed2 != nullptr && ed2->getWidth() == 1200 && ed2->getHeight() == 645, "a saved session reopens at its window size ("
+               + (ed2 != nullptr ? juce::String (ed2->getWidth()) + " x " + juce::String (ed2->getHeight()) : juce::String()) + ")");
+    }
+
+    // ------------------------------------------------------------------
     void testHostedVst3 (const juce::File& file)
     {
         section ("Hosted VST3: " + file.getFullPathName());
@@ -1690,6 +1734,7 @@ int main (int argc, char* argv[])
     // paths may be relative to where the program was started
     auto fileArg = [&] (int i) { return argc > i ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[i]) : juce::File(); };
     testEditor (fileArg (2));
+    testResize (fileArg (2));
     if (argc > 1)
         testHostedVst3 (fileArg (1));
 

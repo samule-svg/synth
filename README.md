@@ -38,6 +38,8 @@ the first one keep opening with it.
 
 MIDI: notes and velocity, pitch bend, mod wheel (vibrato), sustain pedal, All Notes Off / All Sound Off.
 Double-click any knob to put it back to its default. Hover over a knob to see its full name.
+The window is resizable: drag its bottom-right corner (from half to twice its normal size, 1600 x 860; it keeps its
+shape). The size is saved with the session.
 
 ## The DRIVE section
 

@@ -313,7 +313,20 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     bandKnobs[2].slider.setTooltip ("Q (width): scroll over a node on the graph to change it too");
     selectBand (1);
 
-    setSize (editorWidth, editorHeight);
+    // resizable, keeping the shape: from half to twice the design size, and the corner can be dragged
+    setResizable (true, true);
+    setResizeLimits (editorWidth / 2, editorHeight / 2, editorWidth * 2, editorHeight * 2);
+    getConstrainer()->setFixedAspectRatio ((double) editorWidth / (double) editorHeight);
+    const double scale = juce::jlimit (0.5, 2.0, (double) processor.apvts.state.getProperty ("editorScale", 1.0));
+    setSize (juce::roundToInt (editorWidth * scale), juce::roundToInt (editorHeight * scale));
+    sizeRestored = true;
+}
+
+// repaint one panel (its bounds are at the design size; the window may be scaled)
+void SynthEditor::repaintPanel (int id)
+{
+    const float scale = (float) getWidth() / (float) editorWidth;
+    repaint (panels[(size_t) id].bounds.toFloat().transformedBy (juce::AffineTransform::scale (scale)).getSmallestIntegerContainer().expanded (2));
 }
 
 SynthEditor::~SynthEditor()
@@ -450,7 +463,7 @@ void SynthEditor::setRegime (Reynolds::Regime r)
     const auto c = FlowGraph::colourOf (r);
     panels[(size_t) reynolds].colour = c;
     panels[(size_t) tunnel].colour = c;
-    repaint (panels[(size_t) tunnel].bounds);
+    repaintPanel (tunnel);
     for (auto& k : knobs)
         if (k->panel == reynolds)
         {
@@ -458,7 +471,7 @@ void SynthEditor::setRegime (Reynolds::Regime r)
             k->slider.repaint();
         }
     reynoldsOn.setColour (juce::TextButton::buttonOnColourId, c);
-    repaint (panels[(size_t) reynolds].bounds);
+    repaintPanel (reynolds);
 }
 
 // The γ panel takes the colour of the shift: blue coming closer, red going away
@@ -473,7 +486,7 @@ void SynthEditor::setShift (Lorentz::Shift sh)
             k->slider.repaint();
         }
     lorentzOn.setColour (juce::TextButton::buttonOnColourId, c);
-    repaint (panels[(size_t) lorentz].bounds);
+    repaintPanel (lorentz);
 }
 
 void SynthEditor::choosePreset (int index)
@@ -528,6 +541,7 @@ void SynthEditor::flattenEq()
 void SynthEditor::paint (juce::Graphics& g)
 {
     g.fillAll (VoidColours::background);
+    g.addTransform (juce::AffineTransform::scale ((float) getWidth() / (float) editorWidth));   // drawn at the design size
 
     // ---- name, top left
     g.setColour (VoidColours::text);
@@ -579,8 +593,18 @@ void SynthEditor::paint (juce::Graphics& g)
 
 void SynthEditor::resized()
 {
+    // The window can be resized (keeping its shape): everything is laid out at the design size, 1600 x 860,
+    // then drawn scaled to the window. The size is saved with the session.
+    constexpr int W = editorWidth, H = editorHeight;
+    const float scale = (float) getWidth() / (float) W;
+    for (auto* c : getChildren())
+        if (c != resizableCorner.get())   // the corner is placed by JUCE in window pixels
+            c->setTransform (juce::AffineTransform::scale (scale));
+    if (sizeRestored)
+        processor.apvts.state.setProperty ("editorScale", scale, nullptr);
+
     // ---- header: preset browser, top right
-    const int pw = 380, px = getWidth() - margin - pw;
+    const int pw = 380, px = W - margin - pw;
     prevPreset.setBounds (px, 16, 30, 28);
     presetBox.setBounds (px + 34, 16, pw - 68, 28);
     nextPreset.setBounds (px + pw - 30, 16, 30, 28);
@@ -591,7 +615,7 @@ void SynthEditor::resized()
     {
         int knobsInRow = 0;
         for (auto id : ids) knobsInRow += panels[(size_t) id].numKnobs;
-        const int spare = getWidth() - 2 * margin - (int) (ids.size() - 1) * gap - (int) ids.size() * 2 * pad;
+        const int spare = W - 2 * margin - (int) (ids.size() - 1) * gap - (int) ids.size() * 2 * pad;
         const int rowCell = juce::jmax (cell, spare / juce::jmax (1, knobsInRow));
         int x = margin, n = 0;
         for (auto id : ids)
@@ -599,7 +623,7 @@ void SynthEditor::resized()
             auto& p = panels[(size_t) id];
             p.cellW = rowCell;
             int w = p.numKnobs * rowCell + 2 * pad;
-            if (++n == (int) ids.size()) w = getWidth() - margin - x;   // the last one takes the rounding leftover
+            if (++n == (int) ids.size()) w = W - margin - x;   // the last one takes the rounding leftover
             p.bounds = { x, y, w, rowH };
             x += w + gap;
         }
@@ -609,8 +633,8 @@ void SynthEditor::resized()
     // third row: the sampler (waveform on the left, its knobs on the right), then DRIVE
     {
         const int driveW = panels[(size_t) drive].numKnobs * cell + 2 * pad;
-        panels[(size_t) drive].bounds = { getWidth() - margin - driveW, rowCTop, driveW, rowH };
-        panels[(size_t) sampler].bounds = { margin, rowCTop, getWidth() - 2 * margin - driveW - gap, rowH };
+        panels[(size_t) drive].bounds = { W - margin - driveW, rowCTop, driveW, rowH };
+        panels[(size_t) sampler].bounds = { margin, rowCTop, W - 2 * margin - driveW - gap, rowH };
         const auto& db = panels[(size_t) drive].bounds;
         driveOn.setBounds (db.getRight() - pad - 34, db.getY() + 4, 34, 16);
         infernoButton.setBounds (driveOn.getX() - 6 - 74, db.getY() + 4, 74, 16);
@@ -657,7 +681,7 @@ void SynthEditor::resized()
     // ---- bottom: EQ on the left, then REYNOLDS, γ, FOURIER, and master on the right
     const int masterW = 220;
     auto& mp = panels[(size_t) master];
-    mp.bounds = { getWidth() - margin - masterW, bottomTop, masterW, getHeight() - margin - bottomTop };
+    mp.bounds = { W - margin - masterW, bottomTop, masterW, H - margin - bottomTop };
     const int reynoldsW = panels[(size_t) reynolds].numKnobs * cell + 2 * pad;
     auto& rp = panels[(size_t) reynolds];
     const int fourierW = 244;
@@ -713,7 +737,7 @@ void SynthEditor::resized()
     }
 
     // ---- output EQ: graph with the band strip under it
-    auto body = juce::Rectangle<int> (margin, bottomTop, rp.bounds.getX() - gap - margin, getHeight() - margin - bottomTop);
+    auto body = juce::Rectangle<int> (margin, bottomTop, rp.bounds.getX() - gap - margin, H - margin - bottomTop);
     auto strip = body.removeFromBottom (54);
     eqGraph.setBounds (body.withTrimmedBottom (4));
     auto row = strip.withTrimmedTop (14).withHeight (28);
