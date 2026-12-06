@@ -595,7 +595,7 @@ void SynthEditor::resized()
 {
     // The window can be resized (keeping its shape): everything is laid out at the design size, 1600 x 860,
     // then drawn scaled to the window. The size is saved with the session.
-    constexpr int W = editorWidth, H = editorHeight;
+    static constexpr int W = editorWidth, H = editorHeight;   // static: usable inside the lambdas below without capturing (MSVC)
     const float scale = (float) getWidth() / (float) W;
     for (auto* c : getChildren())
         if (c != resizableCorner.get())   // the corner is placed by JUCE in window pixels
