@@ -688,6 +688,83 @@ private:
     long long lastWritten = -1;
 };
 
+// The wind tunnel under the REYNOLDS panel (see Reynolds::Tunnel): smoke lines carried past a cylinder, drawn in the
+// colour of the flow regime. Smooth in laminar flow, bursts of vortices in transitional, a chaotic wake in turbulent.
+class WindTunnel : public juce::Component, private juce::Timer
+{
+public:
+    explicit WindTunnel (SynthProcessor& p) : processor (p)
+    {
+        re = p.apvts.getRawParameterValue ("re_number");
+        speed = p.apvts.getRawParameterValue ("re_speed");
+        on = p.apvts.getRawParameterValue ("re_on");
+        setInterceptsMouseClicks (false, false);
+        startTimerHz (30);
+    }
+
+    // one frame (the timer calls this; the tests call it directly)
+    void step() { tunnel.advance (1.0f / 30.0f, re->load(), processor.getFlow().getBurst(), speed->load()); repaint(); }
+    const Reynolds::Tunnel& getTunnel() const { return tunnel; }
+
+    void resized() override { tunnel.setLength ((float) getWidth() / (float) juce::jmax (1, getHeight())); }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const auto colour = FlowGraph::colourOf (Reynolds::regimeOf (re->load()));
+        const float alpha = on->load() > 0.5f ? 1.0f : 0.4f;
+        g.setColour (juce::Colour (0xff101114));
+        g.fillRoundedRectangle (r, 4.0f);
+
+        const float h = r.getHeight(), x0 = r.getX(), yMid = r.getCentreY();
+        auto toScreen = [&] (float x, float y) { return juce::Point<float> (x0 + x * h, yMid - y * h); };
+        {
+            juce::Graphics::ScopedSaveState clip (g);
+            g.reduceClipRegion (getLocalBounds().reduced (1));
+            for (const auto& p : tunnel.getParticles())
+            {
+                juce::Path trail;
+                const int n = juce::jmin (Reynolds::Tunnel::trail, p.age + 1);
+                if (n < 2) continue;
+                for (int k = 0; k < n; ++k)
+                {
+                    const auto q = toScreen (p.past[(size_t) k].x, p.past[(size_t) k].y);
+                    k == 0 ? trail.startNewSubPath (q) : trail.lineTo (q);
+                }
+                const float fadeIn = juce::jmin (1.0f, p.x / 0.15f);   // smoke appears out of the inlet
+                g.setColour (colour.withAlpha (alpha * 0.75f * fadeIn));
+                g.strokePath (trail, juce::PathStrokeType (1.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            // the cylinder
+            const auto c = toScreen (Reynolds::Tunnel::cylinderX, 0.0f);
+            const float rad = Reynolds::Tunnel::radius * h;
+            g.setColour (juce::Colour (0xff3a3d44));
+            g.fillEllipse (c.x - rad, c.y - rad, 2.0f * rad, 2.0f * rad);
+            g.setColour (juce::Colour (0xff6b6f78));
+            g.drawEllipse (c.x - rad, c.y - rad, 2.0f * rad, 2.0f * rad, 1.0f);
+        }
+        // the walls
+        g.setColour (juce::Colour (0xff4a4d54));
+        g.drawHorizontalLine ((int) r.getY() + 1, r.getX() + 3.0f, r.getRight() - 3.0f);
+        g.drawHorizontalLine ((int) r.getBottom() - 2, r.getX() + 3.0f, r.getRight() - 3.0f);
+        g.setColour (colour.withAlpha (0.5f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+        if (alpha < 1.0f)
+        {
+            g.setColour (VoidColours::textDim.withAlpha (0.8f));
+            g.setFont (juce::FontOptions (10.0f));
+            g.drawText ("OFF", r.reduced (6.0f, 3.0f), juce::Justification::bottomRight, false);
+        }
+    }
+
+private:
+    void timerCallback() override { step(); }
+
+    SynthProcessor& processor;
+    std::atomic<float> *re = nullptr, *speed = nullptr, *on = nullptr;
+    Reynolds::Tunnel tunnel;
+};
+
 class SynthEditor : public juce::AudioProcessorEditor,
                     public juce::FileDragAndDropTarget,
                     private juce::ValueTree::Listener,
@@ -700,7 +777,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int editorWidth = 1600, editorHeight = 740;
+    static constexpr int editorWidth = 1600, editorHeight = 860;
 
     // drop audio files or folders anywhere on the window to load them into the sampler
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
@@ -710,10 +787,11 @@ public:
 
     FourierView& getFourierView() { return *fourierView; }   // for the tests
     BoostView& getBoostView() { return *boostView; }
+    WindTunnel& getWindTunnel() { return *windTunnel; }
 
 private:
     // the panels on screen, left to right, top to bottom
-    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, lorentz, fourier, master, numPanels };
+    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, tunnel, lorentz, fourier, master, numPanels };
     struct Panel { const char* title; juce::Colour colour; int numKnobs; juce::Rectangle<int> bounds; int cellW = 58; };   // cellW: the width of one knob
 
     struct Knob
@@ -768,6 +846,7 @@ private:
     std::unique_ptr<FlowGraph> flowGraph;
     std::unique_ptr<FourierView> fourierView;
     std::unique_ptr<BoostView> boostView;
+    std::unique_ptr<WindTunnel> windTunnel;
     juce::TextButton lorentzOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> lorentzOnAttachment;
     void setShift (Lorentz::Shift);

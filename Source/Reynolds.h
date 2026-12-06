@@ -3,6 +3,8 @@
 #include <atomic>
 #include <array>
 #include <cmath>
+#include <vector>
+#include <algorithm>
 
 // The REYNOLDS section: how chaotic the pitch is, modelled on the three regimes of fluid flow.
 //
@@ -110,6 +112,7 @@ namespace Reynolds
             if (g <= 0.001f) burstOn = false;
             const float bk = 1.0f - (float) std::exp (-dt / 0.08);
             burst += ((burstOn ? 1.0f : 0.0f) - burst) * bk;
+            shownBurst.store (burst, std::memory_order_relaxed);
 
             const float strength = r >= turbulentLimit ? turbulenceStrength (r) : 0.75f;   // the bursts of the transition are already full turbulence
             float m = laminar * (1.0f - 0.6f * burst) + strength * burst * turbulence;
@@ -127,6 +130,9 @@ namespace Reynolds
             }
             return cents * 0.01f;
         }
+
+        // how turbulent the flow is right now, 0 (calm) .. 1 (a burst / fully turbulent), for the wind tunnel
+        float getBurst() const { return shownBurst.load (std::memory_order_relaxed); }
 
         // the last 'count' values (oldest first), in cents
         void readHistory (float* dest, int count) const
@@ -148,5 +154,142 @@ namespace Reynolds
         juce::Random random { 2300 };
         std::array<std::atomic<float>, historySize> history {};
         std::atomic<int> writeIndex { 0 };
+        std::atomic<float> shownBurst { 0.0f };
+    };
+
+    // The wind tunnel under the REYNOLDS panel: smoke carried by air past a cylinder, the way flow is shown in a
+    // real wind tunnel. Laminar: the smoke lines bend smoothly round the cylinder and close up again behind it.
+    // Transitional: during the flow's bursts, vortices peel off the cylinder in turn (a Kármán vortex street) and the
+    // wake stirs. Turbulent: the vortex street never stops, and the wake is chaotic, more so as Re rises.
+    // It is driven by the same flow as the sound (its bursts), so what you see is what you hear.
+    // Units: the tunnel is 1 high (y from -0.5 to 0.5) and 'length' long; the air flows to the right.
+    class Tunnel
+    {
+    public:
+        static constexpr int lanes = 11, perLane = 22, numParticles = lanes * perLane, trail = 7;
+        static constexpr float cylinderX = 0.42f, radius = 0.13f;
+
+        struct Pt { float x = 0, y = 0; };
+        struct Particle { float x = 0, y = 0, tu = 0, tv = 0; std::array<Pt, trail> past {}; int age = 0; int lane = 0; };
+        struct Vortex { float x, y, strength; };
+
+        explicit Tunnel (float tunnelLength = 2.0f) : length (tunnelLength)
+        {
+            for (int i = 0; i < numParticles; ++i)
+            {
+                auto& p = particles[(size_t) i];
+                p.lane = i % lanes;
+                respawn (p, random.nextFloat() * length);
+            }
+        }
+
+        void setLength (float l) { length = juce::jmax (1.0f, l); }
+        float getLength() const { return length; }
+
+        // dt: seconds; burst: 0..1 from the flow; speed: the SPEED knob
+        void advance (float dt, float re, float burst, float speed)
+        {
+            const float u0 = 0.45f * std::sqrt (juce::jlimit (0.1f, 10.0f, speed));   // air speed (tunnel heights per second)
+            const float strength = re >= turbulentLimit ? turbulenceStrength (re) / 0.75f : 1.0f;
+            const float agitation = burst * strength;                                 // 0 calm .. 2 at Re 100 000
+            U = u0;
+
+            // vortex shedding (Strouhal number 0.21), only while turbulent
+            shedClock += dt * 0.21f * u0 / (2.0f * radius);
+            if (shedClock >= 0.5f)
+            {
+                shedClock -= 0.5f;
+                if (agitation > 0.05f && vortices.size() < 24)
+                {
+                    const float side = shedTop ? 1.0f : -1.0f;      // top: clockwise (negative), bottom: anticlockwise
+                    vortices.push_back ({ cylinderX + radius * 1.3f, side * radius * 0.75f, -side * 3.2f * u0 * radius * juce::jmin (1.4f, agitation) });
+                }
+                shedTop = ! shedTop;
+            }
+            for (auto& v : vortices)
+            {
+                v.x += 0.8f * u0 * dt;
+                v.y *= 1.0f - 0.15f * dt;
+                v.strength *= std::exp (-dt / 2.0f);
+            }
+            vortices.erase (std::remove_if (vortices.begin(), vortices.end(), [this] (const Vortex& v) { return v.x > length + 0.3f; }), vortices.end());
+
+            // the smoke
+            const float sigma = 0.16f * u0 * agitation;
+            for (auto& p : particles)
+            {
+                auto vel = velocity (p.x, p.y);
+                // small eddies: a random, smoothly changing push, strongest in the wake behind the cylinder
+                const float wake = 0.25f + 0.75f * juce::jlimit (0.0f, 1.0f, (p.x - cylinderX) / 0.4f);
+                const float decay = std::exp (-dt * 2.5f);
+                p.tu = p.tu * decay + sigma * wake * std::sqrt (dt) * 2.2f * gauss();
+                p.tv = p.tv * decay + sigma * wake * std::sqrt (dt) * 2.2f * gauss();
+                p.x += (vel.x + p.tu) * dt;
+                p.y += (vel.y + p.tv) * dt;
+                for (int k = trail - 1; k > 0; --k) p.past[(size_t) k] = p.past[(size_t) k - 1];
+                p.past[0] = { p.x, p.y };
+                ++p.age;
+                const float dx = p.x - cylinderX;
+                if (p.x > length + 0.05f || std::abs (p.y) > 0.5f || dx * dx + p.y * p.y < radius * radius * 0.9f)
+                    respawn (p, 0.0f);
+            }
+        }
+
+        // the air's velocity at a point: steady flow round the cylinder (potential flow) plus the shed vortices
+        Pt velocity (float x, float y) const
+        {
+            const float dx = x - cylinderX, r2 = juce::jmax (radius * radius, dx * dx + y * y);
+            const float k = radius * radius / (r2 * r2);
+            float u = U * (1.0f - k * (dx * dx - y * y)), v = -U * 2.0f * k * dx * y;
+            for (const auto& w : vortices)
+            {
+                const float rx = x - w.x, ry = y - w.y, rr = rx * rx + ry * ry + 1.0e-5f;
+                const float f = w.strength / (juce::MathConstants<float>::twoPi * rr) * (1.0f - std::exp (-rr / (0.6f * radius * radius)));
+                u -= f * ry;
+                v += f * rx;
+            }
+            v *= 1.0f - std::pow (juce::jmin (1.0f, std::abs (y) / 0.5f), 6.0f);   // the walls
+            return { u, v };
+        }
+
+        // how stirred the wake is: the average sideways speed of the smoke behind the cylinder, against the air speed
+        float wakeAgitation() const
+        {
+            double sum = 0.0; int n = 0;
+            for (const auto& p : particles)
+                if (p.x > cylinderX + 2.0f * radius && p.age > trail)
+                {
+                    sum += std::abs (p.past[0].y - p.past[1].y);
+                    ++n;
+                }
+            return n > 0 && U > 0.0f ? (float) (sum / n) / (U / 30.0f) : 0.0f;   // per frame at 30 frames a second
+        }
+
+        const std::array<Particle, numParticles>& getParticles() const { return particles; }
+        const std::vector<Vortex>& getVortices() const { return vortices; }
+
+    private:
+        void respawn (Particle& p, float x)
+        {
+            p.x = x;
+            p.y = -0.5f + (p.lane + 0.5f + 0.15f * (random.nextFloat() - 0.5f)) / (float) lanes;
+            const float dx = p.x - cylinderX;
+            if (dx * dx + p.y * p.y < radius * radius) p.x = 0.0f;
+            p.tu = p.tv = 0.0f;
+            p.past.fill ({ p.x, p.y });
+            p.age = 0;
+        }
+
+        float gauss()
+        {
+            const float a = juce::jmax (1.0e-7f, random.nextFloat()), b = random.nextFloat();
+            return std::sqrt (-2.0f * std::log (a)) * std::cos (juce::MathConstants<float>::twoPi * b);
+        }
+
+        float length, U = 0.45f, shedClock = 0.0f;
+        bool shedTop = true;
+        std::array<Particle, numParticles> particles {};
+        std::vector<Vortex> vortices;
+        juce::Random random { 4000 };
     };
 }

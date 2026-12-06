@@ -24,6 +24,7 @@ SynthEditor::SynthEditor (SynthProcessor& p)
                  { "VOICE", violet, 4, {} }, { "FILTER", amber, 6, {} }, { "FILTER ENVELOPE", sand, 4, {} },
                  { "AMP ENVELOPE", teal, 4, {} }, { "LFO", rose, 5, {} }, { "SAMPLER", ice, 8, {} },
                  { "DRIVE", fire, 6, {} }, { "REYNOLDS", FlowGraph::colourOf (Reynolds::Regime::laminar), 3, {} },
+                 { "WIND TUNNEL", FlowGraph::colourOf (Reynolds::Regime::laminar), 0, {} },
                  { "\xce\xb3", BoostView::colourOf (Lorentz::Shift::none), 3, {} },   // γ, the Lorentz factor
                  { "FOURIER", FourierView::accent(), 4, {} }, { "MASTER", silver, 1, {} } } };
 
@@ -199,6 +200,8 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     flowGraph = std::make_unique<FlowGraph> (processor);
     flowGraph->onRegimeChange = [this] (Reynolds::Regime r) { setRegime (r); };
     addAndMakeVisible (*flowGraph);
+    windTunnel = std::make_unique<WindTunnel> (processor);
+    addAndMakeVisible (*windTunnel);
     reynoldsOn.setButtonText ("ON");
     reynoldsOn.setClickingTogglesState (true);
     reynoldsOn.setTooltip ("Reynolds on/off");
@@ -446,6 +449,8 @@ void SynthEditor::setRegime (Reynolds::Regime r)
 {
     const auto c = FlowGraph::colourOf (r);
     panels[(size_t) reynolds].colour = c;
+    panels[(size_t) tunnel].colour = c;
+    repaint (panels[(size_t) tunnel].bounds);
     for (auto& k : knobs)
         if (k->panel == reynolds)
         {
@@ -664,7 +669,12 @@ void SynthEditor::resized()
     lp.bounds = { fp.bounds.getX() - gap - lorentzW, bottomTop, lorentzW, mp.bounds.getHeight() };
     lorentzOn.setBounds (lp.bounds.getRight() - pad - 34, lp.bounds.getY() + 4, 34, 16);
     boostView->setBounds (lp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + 88 + 4));
-    rp.bounds = { lp.bounds.getX() - gap - reynoldsW, bottomTop, reynoldsW, mp.bounds.getHeight() };
+    // REYNOLDS keeps its height; the wind tunnel sits under it
+    constexpr int reynoldsH = 233;
+    rp.bounds = { lp.bounds.getX() - gap - reynoldsW, bottomTop, reynoldsW, reynoldsH };
+    auto& tp = panels[(size_t) tunnel];
+    tp.bounds = { rp.bounds.getX(), rp.bounds.getBottom() + gap, reynoldsW, mp.bounds.getBottom() - rp.bounds.getBottom() - gap };
+    windTunnel->setBounds (tp.bounds.reduced (pad).withTrimmedTop (titleH + 4));
     reynoldsOn.setBounds (rp.bounds.getRight() - pad - 34, rp.bounds.getY() + 4, 34, 16);
     // the graph sits under the knobs
     flowGraph->setBounds (rp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + 88 + 4));

@@ -1142,6 +1142,37 @@ namespace
                && Reynolds::intermittency (3000.0f) > 0.2f && Reynolds::intermittency (3000.0f) < 0.8f,
                "intermittency goes from 0 at Re 2300 to 1 at Re 4000");
 
+        // the wind tunnel: smooth smoke in laminar flow, vortices in bursts, a stirred wake when turbulent
+        {
+            auto wake = [] (float re, std::function<float (int)> burstAt, int& vortexFrames)
+            {
+                Reynolds::Tunnel t (2.0f);
+                double sum = 0.0;
+                vortexFrames = 0;
+                bool inside = true;
+                for (int f = 0; f < 600; ++f)   // 20 s at 30 frames a second
+                {
+                    t.advance (1.0f / 30.0f, re, burstAt (f), 1.0f);
+                    if (f >= 150) sum += t.wakeAgitation();
+                    vortexFrames += t.getVortices().empty() ? 0 : 1;
+                    for (const auto& q : t.getParticles()) inside = inside && std::abs (q.y) <= 0.5f && q.x >= 0.0f && q.x <= 2.1f;
+                }
+                return std::make_pair (sum / 450.0, inside);
+            };
+            int vl = 0, vt = 0, vu = 0;
+            const auto lam = wake (1000.0f, [] (int) { return 0.0f; }, vl);
+            const auto tra = wake (3100.0f, [] (int f) { return (f / 45) % 2 == 0 ? 1.0f : 0.0f; }, vt);   // bursts on and off
+            const auto tur = wake (12000.0f, [] (int) { return 1.0f; }, vu);
+            const auto hi  = wake (100000.0f, [] (int) { return 1.0f; }, vu);
+            std::cout << "  wind tunnel wake: laminar " << lam.first << ", transitional " << tra.first << ", turbulent " << tur.first
+                      << ", Re 100000 " << hi.first << std::endl;
+            check (lam.second && tra.second && tur.second && hi.second, "wind tunnel: the smoke stays in the tunnel");
+            check (vl == 0, "wind tunnel, laminar: no vortices");
+            check (vt > 0 && vu > 0, "wind tunnel: vortices are shed in bursts and in turbulent flow");
+            check (lam.first < 0.1, "wind tunnel, laminar: the wake is calm");
+            check (tra.first > lam.first * 2.0 && tur.first > tra.first && hi.first > tur.first, "wind tunnel: the wake is stirred more from laminar to transitional to turbulent, and more at higher Re");
+        }
+
         const double sr = 48000.0, seconds = 12.0, f0 = 220.0;
         auto play = [&] (float re, bool on, std::vector<float>* graph = nullptr)
         {
@@ -1376,7 +1407,8 @@ namespace
                 for (auto [re, name] : { std::pair<float, const char*> { 1000.0f, "laminar" }, { 3100.0f, "transitional" }, { 12000.0f, "turbulent" } })
                 {
                     setParam (p->apvts, "re_number", re);
-                    run (*p, 2, 48000.0, 512, 2.6, chord (3.0));
+                    auto* se = dynamic_cast<SynthEditor*> (ed.get());
+                    run (*p, 2, 48000.0, 512, 2.6, chord (3.0), [se] (int b, juce::MidiBuffer&) { if (se != nullptr && b % 3 == 0) se->getWindTunnel().step(); });
                     for (int i = 0; i < 4; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
                     auto shot = ed->createComponentSnapshot (ed->getLocalBounds());
                     auto f = snapshot.getSiblingFile (snapshot.getFileNameWithoutExtension() + "-" + name + ".png");

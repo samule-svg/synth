@@ -29,7 +29,7 @@ the first one keep opening with it.
 | **Filter Envelope / Amp Envelope** | Attack, Decay, Sustain, Release, with a drawing of the shape |
 | **LFO** | Sine, Triangle, Saw, Square, Sample & Hold; Rate, to Pitch, to Cutoff, to Volume, Mod Wheel vibrato |
 | **Drive** | On, INFERNO, Soft / Hard / Tube / Fold; Drive, Aggro (aggression), Grit, Tone, Mix, Output |
-| **Reynolds** | On; Re (Reynolds number, 100 to 100,000), Depth, Speed; a live graph of the pitch, named and coloured by flow regime |
+| **Reynolds** | On; Re (Reynolds number, 100 to 100,000), Depth, Speed; a live graph of the pitch, named and coloured by flow regime; a wind tunnel under it |
 | **γ** (Lorentz boost) | On; β (speed, 0 to 0.99 c), θ (direction against the line of sight), Time; a picture of the wavefronts, named and coloured blueshift / redshift |
 | **Fourier** | SIZE (1K, 2K, 4K, 8K), FREEZE; the Fourier transform of the output (spectrum, loudest note) and a spectrogram under it |
 | **Sampler** | On, LOAD / CLEAR, No Loop / Loop / Ping-Pong, Key Track; Level, Root, Tune, Fine, Start, Loop In, Loop Out, X-Fade |
@@ -71,7 +71,12 @@ How chaotic the pitch is, modelled on the three regimes of fluid flow. **RE** is
   -5/3 energy spectrum; it grows stronger as Re rises.
 
 **DEPTH** is the most the pitch can move, in cents; **SPEED** is the flow velocity. The graph under the knobs shows the
-pitch the flow is making over the last two seconds; it and the panel take the regime's colour and name. One flow moves
+pitch the flow is making over the last two seconds; it and the panel take the regime's colour and name.
+
+**WIND TUNNEL**, under the panel, shows the same flow as air carrying smoke past a cylinder. Laminar: the smoke lines
+bend smoothly round it and close up behind. Transitional: during each burst, vortices peel off the cylinder in turn
+(a Kármán vortex street) and the wake stirs, then it calms again. Turbulent: the vortices never stop and the wake is
+chaotic, more so the higher the Re. SPEED sets how fast the air moves. It follows the actual bursts of the sound. One flow moves
 the whole instrument (every note, the oscillators and the sampler). Off, it changes nothing.
 
 ## The γ panel (Lorentz boost)
@@ -234,7 +239,7 @@ switching modes, jumping knobs), the sampler (root notes from names, pitch at ev
 zones, velocity layers, all three loop modes, no clicks at loop seams or sample ends, sessions that remember their
 samples, missing files, swapping samples while notes play), the REYNOLDS section (off is bit-identical; the regimes change at 2,300 and 4,000; laminar smooth, transitional
 turbulent only part of the time, turbulent all the time and rougher, stronger with higher Re; the graph follows the
-pitch), the γ section (γ and D against their formulas; A3 heard an octave up coming at 0.6 c, an octave down going
+pitch; the wind tunnel's wake is calm in laminar flow and stirred more and more towards turbulent), the γ section (γ and D against their formulas; A3 heard an octave up coming at 0.6 c, an octave down going
 away, lowered by 1/γ across and unshifted at 70.5°; off and 0 c bit-identical; TIME stretches the attack by 1/D; it
 glides; the panel's name and colour), the FOURIER panel (a sine reads its exact level at every FFT size, the peak is in the right place, a played A4 is
 found at 440 Hz, the spectrogram lights up at the right height, the size is saved), the DRIVE section (off is bit-identical to no section; the harmonics each type and INFERNO add; aliasing on a hard-clipped high
