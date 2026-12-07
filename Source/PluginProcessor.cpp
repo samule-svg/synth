@@ -194,6 +194,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthProcessor::createLayout
         l.add (std::make_unique<P> (id ("lz_time"), "Lorentz Time", R (0.0f, 100.0f, 0.1f), 100.0f, unit ("%", 0)));
     }
 
+    // ---- GOD FREQUENCY: the tuning (A4 = 440 or 432 Hz) and a sacred-frequency drone
+    {
+        l.add (std::make_unique<P> (id ("god_a4"), "Tuning A4", R (God::minA4, God::maxA4, 0.1f), God::standardA4, unit ("Hz", 1)));
+        juce::StringArray tones;
+        for (auto* t : God::toneChoices) tones.add (juce::String (t) + " Hz");
+        l.add (std::make_unique<juce::AudioParameterChoice> (id ("god_tone"), "God Tone", tones, 0));
+        l.add (std::make_unique<P> (id ("god_level"), "God Tone Level", R (0.0f, 1.0f, 0.001f), 0.0f, pct()));
+    }
+
     // ---- voicing
     l.add (std::make_unique<juce::AudioParameterChoice> (id ("voice_mode"), "Voice Mode", Choices::voiceModes, 0));
     l.add (std::make_unique<juce::AudioParameterInt> (id ("voice_count"), "Polyphony", 1, Synth::maxPolyphony, Synth::maxPolyphony));
@@ -265,6 +274,7 @@ SynthProcessor::SynthProcessor()
     reSpeed = get ("re_speed");
     lzOn = get ("lz_on");             lzBeta = get ("lz_beta");         lzAngle = get ("lz_angle");
     lzTime = get ("lz_time");
+    godA4 = get ("god_a4");           godTone = get ("god_tone");       godLevel = get ("god_level");
 
     startTimerHz (2);
 
@@ -307,6 +317,7 @@ void SynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     drive.prepare (sampleRate, (int) outL.size());
     flow.prepare (sampleRate);
     boost.prepare (sampleRate);
+    drone.prepare (sampleRate);
 
     heldCount = 0;
     monoSlot = -1;
@@ -575,6 +586,9 @@ void SynthProcessor::updateTick (int n)
     if (reOn->load() > 0.5f)
         t.pitchMod += flowSemis;
 
+    // GOD FREQUENCY: the whole instrument tuned to its A4 (440 Hz = no change at all)
+    t.pitchMod += sTuning.step (God::semitonesFor (godA4->load()), k);
+
     // γ: the whole sound the source makes is shifted by D, its filter too (the timbre keeps its shape)
     t.pitchMod     += logD * 12.0f * 1.44269504f;   // ln -> semitones
     t.cutoffModOct += logD * 1.44269504f;          // ln -> octaves
@@ -594,6 +608,12 @@ void SynthProcessor::render (float* left, float* right, int n)
         updateTick (len);
         for (auto& v : voices)
             v.render (left + pos, right + pos, len, tick);
+
+        // GOD FREQUENCY: the drone, while anything is sounding
+        bool playing = false;
+        for (const auto& v : voices) playing = playing || v.isActive();
+        drone.process (left + pos, right + pos, len, God::toneHz[juce::jlimit (0, God::numTones - 1, juce::roundToInt (godTone->load()))],
+                       godLevel->load(), playing);
 
         // master volume ramps across the tick, so it never steps (applied after the DRIVE section)
         const float step = (masterNow - masterPrev) / (float) len;

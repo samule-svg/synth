@@ -26,7 +26,8 @@ SynthEditor::SynthEditor (SynthProcessor& p)
                  { "DRIVE", fire, 6, {} }, { "REYNOLDS", FlowGraph::colourOf (Reynolds::Regime::laminar), 3, {} },
                  { "WIND TUNNEL", FlowGraph::colourOf (Reynolds::Regime::laminar), 0, {} },
                  { "\xce\xb3", BoostView::colourOf (Lorentz::Shift::none), 3, {} },   // γ, the Lorentz factor
-                 { "FOURIER", FourierView::accent(), 4, {} }, { "MASTER", silver, 1, {} } } };
+                 { "FOURIER", FourierView::accent(), 4, {} },
+                 { "GOD FREQUENCY", CymaticsView::gold(), 3, {} }, { "MASTER", silver, 1, {} } } };
 
     auto& s = processor.apvts;
 
@@ -226,6 +227,40 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     addAndMakeVisible (lorentzOn);
     lorentzOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "lz_on", lorentzOn);
     setShift (Lorentz::shiftOf (Lorentz::doppler (s.getRawParameterValue ("lz_beta")->load(), s.getRawParameterValue ("lz_angle")->load())));
+
+    // ---- GOD FREQUENCY: the tuning and the drone
+    addKnob ("god_a4",    "A4",    PanelId::god);
+    addKnob ("god_tone",  "TONE",  PanelId::god);
+    addKnob ("god_level", "LEVEL", PanelId::god);
+    knobs[knobs.size() - 3]->slider.setTooltip ("Tuning of the whole instrument: the A above middle C, 440 Hz (standard) or 432 Hz (the God frequency)");
+    knobs[knobs.size() - 2]->slider.setTooltip ("The drone's frequency: 432 Hz or a Solfeggio frequency (174, 285, 396 UT, 417 RE, 528 MI, 639 FA, 741 SOL, 852 LA, 963 SI)");
+    knobs[knobs.size() - 1]->slider.setTooltip ("How loud the drone is (it sounds while notes play)");
+    cymatics = std::make_unique<CymaticsView> (processor);
+    addAndMakeVisible (*cymatics);
+    for (auto* b : { &tune440, &tune432 })
+    {
+        const float hz = b == &tune440 ? God::standardA4 : God::godA4;
+        b->setButtonText (b == &tune440 ? "440" : "432");
+        b->setColour (juce::TextButton::buttonOnColourId, CymaticsView::gold());
+        b->setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+        b->setTooltip (b == &tune440 ? "Tune to A = 440 Hz (concert pitch)" : "Tune to A = 432 Hz (the God frequency)");
+        b->onClick = [this, hz]
+        {
+            if (auto* prm = processor.apvts.getParameter ("god_a4"))
+            {
+                prm->beginChangeGesture();
+                prm->setValueNotifyingHost (prm->convertTo0to1 (hz));
+                prm->endChangeGesture();
+            }
+        };
+        addAndMakeVisible (*b);
+    }
+    tuneWatcher = std::make_unique<juce::ParameterAttachment> (*s.getParameter ("god_a4"), [this] (float v)
+    {
+        tune440.setToggleState (std::abs (v - God::standardA4) < 0.05f, juce::dontSendNotification);
+        tune432.setToggleState (std::abs (v - God::godA4) < 0.05f, juce::dontSendNotification);
+    });
+    tuneWatcher->sendInitialUpdate();
 
     // ---- FOURIER: the spectrum and the spectrogram of the output
     fourierView = std::make_unique<FourierView> (processor);
@@ -678,7 +713,7 @@ void SynthEditor::resized()
         sampleView->setBounds (left);
     }
 
-    // ---- bottom: EQ on the left, then REYNOLDS, γ, FOURIER, and master on the right
+    // ---- bottom: EQ on the left, then REYNOLDS (WIND TUNNEL under it), γ and FOURIER (GOD FREQUENCY under both), and master on the right
     const int masterW = 220;
     auto& mp = panels[(size_t) master];
     mp.bounds = { W - margin - masterW, bottomTop, masterW, H - margin - bottomTop };
@@ -686,15 +721,23 @@ void SynthEditor::resized()
     auto& rp = panels[(size_t) reynolds];
     const int fourierW = 244;
     auto& fp = panels[(size_t) fourier];
-    fp.bounds = { mp.bounds.getX() - gap - fourierW, bottomTop, fourierW, mp.bounds.getHeight() };
+    constexpr int topH = 233;   // REYNOLDS, γ and FOURIER; the WIND TUNNEL and GOD FREQUENCY sit under them
+    fp.bounds = { mp.bounds.getX() - gap - fourierW, bottomTop, fourierW, topH };
     fourierView->setBounds (fp.bounds.reduced (pad).withTrimmedTop (titleH + 8));
     const int lorentzW = panels[(size_t) lorentz].numKnobs * cell + 2 * pad;
     auto& lp = panels[(size_t) lorentz];
-    lp.bounds = { fp.bounds.getX() - gap - lorentzW, bottomTop, lorentzW, mp.bounds.getHeight() };
+    lp.bounds = { fp.bounds.getX() - gap - lorentzW, bottomTop, lorentzW, topH };
+    auto& gp = panels[(size_t) god];
+    gp.bounds = { lp.bounds.getX(), lp.bounds.getBottom() + gap, fp.bounds.getRight() - lp.bounds.getX(), mp.bounds.getBottom() - lp.bounds.getBottom() - gap };
+    tune432.setBounds (gp.bounds.getRight() - pad - 38, gp.bounds.getY() + 4, 38, 16);
+    tune440.setBounds (tune432.getX() - 4 - 38, gp.bounds.getY() + 4, 38, 16);
+    tune440.setConnectedEdges (juce::Button::ConnectedOnRight);
+    tune432.setConnectedEdges (juce::Button::ConnectedOnLeft);
+    cymatics->setBounds (gp.bounds.reduced (pad).withTrimmedTop (titleH + 6).withTrimmedLeft (3 * cell + 6));
     lorentzOn.setBounds (lp.bounds.getRight() - pad - 34, lp.bounds.getY() + 4, 34, 16);
     boostView->setBounds (lp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + 88 + 4));
     // REYNOLDS keeps its height; the wind tunnel sits under it
-    constexpr int reynoldsH = 233;
+    constexpr int reynoldsH = topH;
     rp.bounds = { lp.bounds.getX() - gap - reynoldsW, bottomTop, reynoldsW, reynoldsH };
     auto& tp = panels[(size_t) tunnel];
     tp.bounds = { rp.bounds.getX(), rp.bounds.getBottom() + gap, reynoldsW, mp.bounds.getBottom() - rp.bounds.getBottom() - gap };
@@ -720,7 +763,7 @@ void SynthEditor::resized()
             logo.setBounds (p.bounds.getRight() - pad - 56, p.bounds.getY() + 4, 56, 93);
             continue;
         }
-        if (k->panel == reynolds || k->panel == lorentz)   // no button row: the knobs right under the title, the graph under them
+        if (k->panel == reynolds || k->panel == lorentz || k->panel == god)   // no button row: the knobs right under the title, the graph under them
         {
             const int i = used[(size_t) k->panel]++;
             auto r = juce::Rectangle<int> (p.bounds.getX() + pad + i * cell, p.bounds.getY() + titleH + 8, cell, 88);

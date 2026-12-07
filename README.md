@@ -31,6 +31,7 @@ the first one keep opening with it.
 | **Drive** | On, INFERNO, Soft / Hard / Tube / Fold; Drive, Aggro (aggression), Grit, Tone, Mix, Output |
 | **Reynolds** | On; Re (Reynolds number, 100 to 100,000), Depth, Speed; a live graph of the pitch, named and coloured by flow regime; a wind tunnel under it |
 | **γ** (Lorentz boost) | On; β (speed, 0 to 0.99 c), θ (direction against the line of sight), Time; a picture of the wavefronts, named and coloured blueshift / redshift |
+| **God Frequency** | 440 / 432 buttons; A4 (tuning, 415 to 466 Hz), Tone (432 Hz or a Solfeggio frequency), Level; a cymatic figure of the tone |
 | **Fourier** | SIZE (1K, 2K, 4K, 8K), FREEZE; the Fourier transform of the output (spectrum, loudest note) and a spectrogram under it |
 | **Sampler** | On, LOAD / CLEAR, No Loop / Loop / Ping-Pong, Key Track; Level, Root, Tune, Fine, Start, Loop In, Loop Out, X-Fade |
 | **Output EQ** | 10 bands (low shelf, 8 bells, high shelf) on a spectrum of the output: drag a node (frequency, gain), scroll on it (Q), double-click it (0 dB) |
@@ -105,6 +106,22 @@ about 60 ms; off (or at 0 c) it changes nothing.
 is an octave up, 0.3846 c a fifth, 0.28 c a fourth, 0.2195 c a major third), ten go away (redshift) and ten pass
 across (time dilation).
 
+## The GOD FREQUENCY panel
+
+Under γ and FOURIER. Built around 432 Hz, the "God frequency" (also called Verdi's A).
+
+- **A4** tunes the whole instrument: the A above middle C at **440** Hz (concert pitch, the default) or **432** Hz
+  (31.8 cents lower), or anything from 415 to 466 Hz. The two buttons in the title jump straight to 440 or 432.
+  At 440 Hz nothing changes at all.
+- **TONE** picks a pure sine drone: 432 Hz, or one of the Solfeggio frequencies: 174, 285, 396 (UT), 417 (RE),
+  528 (MI), 639 (FA), 741 (SOL), 852 (LA), 963 (SI). It keeps its exact frequency whatever the tuning.
+- **LEVEL** is how loud the drone is (0 = off). It swells in when you play and fades out after the last note, so it
+  never hums on its own.
+
+The picture shows the tuning and the tone, and the tone as a cymatic figure (the pattern sand makes on a plate
+vibrating at that frequency, stylised): more rings and spokes as the frequency rises; it glows while the drone sounds.
+These frequencies' special meanings come from tradition, not physics: the panel tunes and adds a tone, nothing more.
+
 ## The FOURIER panel
 
 Beside REYNOLDS: what the synth is playing, taken apart into its frequencies. It only listens and never changes the sound.
@@ -158,7 +175,8 @@ Read and edit them in this order: each file only depends on the ones above it.
 | 4 | `Source/Distortion.h` | C++ | The DRIVE section: 4x oversampled distortion, aggression, grit, tone, mix |
 | 5 | `Source/Reynolds.h` | C++ | The REYNOLDS flow: laminar, transitional (intermittent bursts), turbulent (Lorenz + Kolmogorov cascade) |
 | 5b | `Source/Lorentz.h` | C++ | The γ section: Lorentz factor, relativistic Doppler factor, the gliding boost |
-| 5c | `Source/Fourier.h` | C++ | The FOURIER panel's analysis: the output's last moments, the Fourier transform, the spectrogram colours |
+| 5c | `Source/GodFrequency.h` | C++ | The GOD FREQUENCY section: the A4 tuning, the Solfeggio tones, the drone |
+| 5d | `Source/Fourier.h` | C++ | The FOURIER panel's analysis: the output's last moments, the Fourier transform, the spectrogram colours |
 | 6 | `Source/SynthVoice.h` | C++ | The sound engine: oscillators, sample playback, envelopes, filter, and one voice |
 | 7 | `Source/PluginProcessor.h` | C++ | The plugin's audio side (declarations) and the choice lists |
 | 8 | `Source/PluginProcessor.cpp` | C++ | All parameters, MIDI, voice allocation (stealing, mono, legato, sustain), rendering, sample loading |
@@ -255,7 +273,8 @@ samples, missing files, swapping samples while notes play), the REYNOLDS section
 turbulent only part of the time, turbulent all the time and rougher, stronger with higher Re; the graph follows the
 pitch; the wind tunnel's wake is calm in laminar flow and stirred more and more towards turbulent), the γ section (γ and D against their formulas; A3 heard an octave up coming at 0.6 c, an octave down going
 away, lowered by 1/γ across and unshifted at 70.5°; off and 0 c bit-identical; TIME stretches the attack by 1/D; it
-glides; the panel's name and colour), the FOURIER panel (a sine reads its exact level at every FFT size, the peak is in the right place, a played A4 is
+glides; the panel's name and colour), the GOD FREQUENCY section (A4 at 432 Hz plays 432 Hz, at 440 nothing changes; every drone tone at its exact
+frequency, only while notes sound, fading in without a click; the 432 button), the FOURIER panel (a sine reads its exact level at every FFT size, the peak is in the right place, a played A4 is
 found at 440 Hz, the spectrogram lights up at the right height, the size is saved), the DRIVE section (off is bit-identical to no section; the harmonics each type and INFERNO add; aliasing on a hard-clipped high
 note; steady level; MIX and GRIT; no clicks when switching), the 10-band EQ and the conversion of 5-band sessions,
 the worst case (16 voices x 8 unison with everything at maximum) and its CPU use, random

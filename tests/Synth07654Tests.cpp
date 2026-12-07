@@ -161,7 +161,7 @@ namespace
 
     int countParameters()
     {
-        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 9 + 4 + 4 + 4 + 1 + 1 + VoidEq::numBands * 3;
+        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 9 + 4 + 4 + 4 + 3 + 1 + 1 + VoidEq::numBands * 3;
     }
 
     // ------------------------------------------------------------------
@@ -1026,6 +1026,78 @@ namespace
     }
 
     // ------------------------------------------------------------------
+    void testGod()
+    {
+        section ("GOD FREQUENCY: 432 Hz tuning and the drone");
+        check (juce::exactlyEqual (God::semitonesFor (440.0f), 0.0f) && std::abs (God::semitonesFor (432.0f) * 100.0f + 31.77f) < 0.01f,
+               "432 Hz is 31.77 cents below 440 Hz; 440 Hz changes nothing");
+        const double sr = 48000.0;
+        auto play = [&] (std::function<void (juce::AudioProcessorValueTreeState&)> setup, std::vector<Note> notes, double seconds, std::vector<float>& cap)
+        {
+            auto p = makeProcessor (1, sr, 256);
+            makeSine (p->apvts);
+            setup (p->apvts);
+            cap.clear();
+            run (*p, 1, sr, 256, seconds, notes, {}, &cap);
+        };
+        // tuning
+        for (auto [key, a4, expected] : { std::tuple<int, float, double> { 69, 432.0f, 432.0 }, { 57, 432.0f, 216.0 }, { 69, 440.0f, 440.0 }, { 69, 415.0f, 415.0 } })
+        {
+            std::vector<float> cap;
+            play ([&] (auto& st) { setParam (st, "god_a4", a4); }, { { key, 0.8f, 0.0, 1.0 } }, 1.0, cap);
+            const double hz = measureFrequency (cap, sr, (size_t) (0.2 * sr));
+            check (std::abs (1200.0 * std::log2 (hz / expected)) < 1.0, "A4 = " + juce::String (a4, 0) + " Hz: note " + juce::String (key)
+                   + " plays " + juce::String (hz, 2) + " Hz (expected " + juce::String (expected, 1) + ")");
+        }
+        // off (level 0): bit-identical, whatever the tone
+        {
+            std::vector<float> plain, set;
+            play ([] (auto&) {}, chord (1.0), 1.5, plain);
+            play ([&] (auto& st) { setChoice (st, "god_tone", "528 Hz"); }, chord (1.0), 1.5, set);
+            check (plain == set, "drone at level 0: bit-identical");
+        }
+        // the drone: every tone at its frequency, only while something sounds
+        for (int t = 0; t < God::numTones; ++t)
+        {
+            std::vector<float> cap;
+            play ([&] (auto& st) { setParam (st, "osc1_level", 0.0f); setChoice (st, "god_tone", juce::String (God::toneChoices[t]) + " Hz");
+                                   setParam (st, "god_level", 1.0f); setParam (st, "amp_release", 0.05f); },
+                  { { 60, 0.8f, 0.0, 1.0 } }, 3.0, cap);
+            const double hz = measureFrequency (std::vector<float> (cap.begin() + (int) (0.4 * sr), cap.begin() + (int) (0.95 * sr)), sr, 0);
+            double tail = 0.0;
+            for (size_t i = (size_t) (2.5 * sr); i < cap.size(); ++i) tail = std::max (tail, (double) std::abs (cap[i]));
+            check (std::abs (1200.0 * std::log2 (hz / God::toneHz[t])) < 1.0 && tail < 1.0e-3,
+                   "drone " + juce::String (God::toneChoices[t]) + " Hz: " + juce::String (hz, 2) + " Hz while playing, silent after (" + juce::String (tail, 6) + ")");
+            if (t == 0)
+            {
+                float first = 0.0f;
+                for (int i = 0; i < 48; ++i) first = juce::jmax (first, std::abs (cap[(size_t) i]));
+                check (first < 0.01f, "the drone fades in (no click): first millisecond peaks at " + juce::String (first, 5));
+            }
+        }
+        {
+            std::vector<float> cap;
+            play ([&] (auto& st) { setParam (st, "god_level", 1.0f); }, {}, 1.0, cap);
+            check (std::all_of (cap.begin(), cap.end(), [] (float v) { return juce::exactlyEqual (v, 0.0f); }), "no notes: the drone does not hum on its own");
+        }
+        // the 440 / 432 buttons
+        {
+            auto p = makeProcessor (2, sr, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+            juce::TextButton* b432 = nullptr;
+            for (auto* c : ed->getChildren())
+                if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "432") b432 = b;
+            check (b432 != nullptr, "the 432 button is there");
+            if (b432 != nullptr && b432->onClick)
+            {
+                b432->onClick();
+                auto* prm = p->apvts.getParameter ("god_a4");
+                check (std::abs (prm->convertFrom0to1 (prm->getValue()) - 432.0f) < 0.05f && b432->getToggleState(), "pressing 432 tunes to 432 Hz and lights up");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
     void testFourier()
     {
         section ("FOURIER: spectrum and spectrogram");
@@ -1480,6 +1552,22 @@ namespace
                     juce::PNGImageFormat().writeImageToStream (shot, o);
                 }
                 setParam (p->apvts, "lz_on", 0.0f);
+
+                // and GOD FREQUENCY: tuned to 432 Hz with the 528 Hz drone (...-god.png)
+                setParam (p->apvts, "god_a4", 432.0f);
+                setChoice (p->apvts, "god_tone", "528 Hz");
+                setParam (p->apvts, "god_level", 0.6f);
+                run (*p, 2, 48000.0, 512, 1.0, chord (2.0));
+                for (int i = 0; i < 6; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+                {
+                    auto shot = ed->createComponentSnapshot (ed->getLocalBounds());
+                    auto f = snapshot.getSiblingFile (snapshot.getFileNameWithoutExtension() + "-god.png");
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (shot, o);
+                }
+                setParam (p->apvts, "god_a4", 440.0f);
+                setParam (p->apvts, "god_level", 0.0f);
             }
         }
     }
@@ -1731,6 +1819,7 @@ int main (int argc, char* argv[])
     testState();
     testFourier();   // quick: always runs
     testLorentz();
+    testGod();
     // paths may be relative to where the program was started
     auto fileArg = [&] (int i) { return argc > i ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[i]) : juce::File(); };
     testEditor (fileArg (2));

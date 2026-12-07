@@ -59,6 +59,7 @@ set(PLUGIN_SOURCES
     Source/Reynolds.h
     Source/Fourier.h
     Source/Lorentz.h
+    Source/GodFrequency.h
     Source/PluginProcessor.h
     Source/PluginProcessor.cpp
     Source/Presets.h

@@ -472,6 +472,102 @@ private:
     float phase = 0.0f;
 };
 
+// The GOD FREQUENCY panel's picture: the tuning and the drone in words, and the drone's frequency as a cymatic figure,
+// the pattern sand makes on a plate vibrating at that frequency (a stylised Chladni figure: higher frequencies
+// make more rings and more spokes). It glows while the drone sounds.
+class CymaticsView : public juce::Component, private juce::Timer
+{
+public:
+    static juce::Colour gold() { return juce::Colour (0xffffcf5a); }
+
+    explicit CymaticsView (SynthProcessor& p)
+    {
+        a4 = p.apvts.getRawParameterValue ("god_a4");
+        tone = p.apvts.getRawParameterValue ("god_tone");
+        level = p.apvts.getRawParameterValue ("god_level");
+        setInterceptsMouseClicks (false, false);
+        startTimerHz (20);
+    }
+
+    int getToneIndex() const { return juce::jlimit (0, God::numTones - 1, juce::roundToInt (tone->load())); }
+
+    // the plate's pattern: 0 where the plate moves most, 1 on the still lines where the sand gathers
+    static float sand (float hz, float x, float y, float turn)
+    {
+        const float r = std::sqrt (x * x + y * y);
+        if (r > 1.0f) return 0.0f;
+        const int spokes = 3 + (int) (hz / 100.0f) % 6;   // 432 Hz: 7 (folded into 3..8)
+        const float rings = 1.5f + hz / 160.0f;           // 432 Hz: 4.2
+        const float v = std::cos ((float) spokes * (std::atan2 (y, x) + turn)) * std::cos (juce::MathConstants<float>::pi * rings * r)
+                      + 0.35f * std::cos (juce::MathConstants<float>::pi * rings * 2.0f * r);
+        return std::exp (-v * v * 18.0f);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const int ti = getToneIndex();
+        const float hz = God::toneHz[ti], lvl = level->load(), tuning = a4->load();
+        const auto colour = gold();
+        g.setColour (juce::Colour (0xff17181b));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (colour.withAlpha (0.5f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+
+        // ---- the words
+        auto text = r.reduced (8.0f, 5.0f).withTrimmedRight (r.getHeight() + 4.0f);
+        g.setColour (colour);
+        g.setFont (juce::FontOptions (17.0f, juce::Font::bold));
+        g.drawText ("A4 " + juce::String (tuning, 1) + " Hz", text.removeFromTop (22.0f), juce::Justification::centredLeft, false);
+        g.setFont (juce::FontOptions (10.0f));
+        g.setColour (VoidColours::textDim);
+        const float cents = 100.0f * God::semitonesFor (tuning);
+        const juce::String what = std::abs (tuning - God::godA4) < 0.05f ? "THE GOD FREQUENCY"
+                                : std::abs (tuning - God::standardA4) < 0.05f ? "CONCERT PITCH" : "CUSTOM TUNING";
+        g.drawText (what + "  " + (cents >= 0.0f ? "+" : "") + juce::String (cents, 1) + " ct", text.removeFromTop (14.0f), juce::Justification::centredLeft, false);
+        text.removeFromTop (6.0f);
+        g.setColour (lvl > 0.0f ? colour : colour.withAlpha (0.45f));
+        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        g.drawText ("TONE " + juce::String (juce::roundToInt (hz)) + " Hz", text.removeFromTop (17.0f), juce::Justification::centredLeft, false);
+        g.setFont (juce::FontOptions (10.0f));
+        g.setColour (VoidColours::textDim);
+        g.drawText (juce::String (God::toneNames[ti]) + (lvl > 0.0f ? "" : "  - OFF"), text.removeFromTop (14.0f),
+                    juce::Justification::centredLeft, false);
+
+        // ---- the plate
+        const auto plate = r.withLeft (r.getRight() - r.getHeight()).reduced (6.0f);
+        const int size = juce::jmax (8, (int) plate.getWidth());
+        if (! image.isValid() || image.getWidth() != size) image = juce::Image (juce::Image::ARGB, size, size, true);
+        const float glow = lvl > 0.0f ? 0.55f + 0.45f * juce::jmin (1.0f, lvl * 2.0f) : 0.35f;
+        {
+            juce::Image::BitmapData px (image, juce::Image::BitmapData::writeOnly);
+            for (int y = 0; y < size; ++y)
+                for (int x = 0; x < size; ++x)
+                {
+                    const float u = 2.0f * ((float) x + 0.5f) / (float) size - 1.0f, v = 2.0f * ((float) y + 0.5f) / (float) size - 1.0f;
+                    const float d = std::sqrt (u * u + v * v);
+                    if (d > 1.0f) { px.setPixelColour (x, y, juce::Colours::transparentBlack); continue; }
+                    const float a = sand (hz, u, v, turn) * glow;
+                    px.setPixelColour (x, y, juce::Colour (0xff0c0c0e).interpolatedWith (colour, a));
+                }
+        }
+        g.drawImageAt (image, (int) plate.getX(), (int) plate.getY());
+        g.setColour (colour.withAlpha (0.4f));
+        g.drawEllipse (plate.getX(), plate.getY(), (float) size, (float) size, 1.0f);
+    }
+
+private:
+    void timerCallback() override
+    {
+        turn += 0.004f * (level->load() > 0.0f ? 1.0f : 0.25f);   // the figure turns slowly (faster while it sounds)
+        repaint();
+    }
+
+    std::atomic<float> *a4 = nullptr, *tone = nullptr, *level = nullptr;
+    juce::Image image;
+    float turn = 0.0f;
+};
+
 // The FOURIER panel: the Fourier transform of the output (the spectrum now) and, under it, the spectrogram (the
 // spectrum over time, scrolling left). SIZE sets how fine the frequencies are told apart (1K = quick and blurry
 // in pitch, 8K = sharp in pitch but slower to follow); FREEZE holds the picture. The size is saved with the session.
@@ -790,10 +886,11 @@ public:
     FourierView& getFourierView() { return *fourierView; }   // for the tests
     BoostView& getBoostView() { return *boostView; }
     WindTunnel& getWindTunnel() { return *windTunnel; }
+    CymaticsView& getCymatics() { return *cymatics; }
 
 private:
     // the panels on screen, left to right, top to bottom
-    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, tunnel, lorentz, fourier, master, numPanels };
+    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, tunnel, lorentz, fourier, god, master, numPanels };
     struct Panel { const char* title; juce::Colour colour; int numKnobs; juce::Rectangle<int> bounds; int cellW = 58; };   // cellW: the width of one knob
 
     struct Knob
@@ -849,6 +946,9 @@ private:
     std::unique_ptr<FourierView> fourierView;
     std::unique_ptr<BoostView> boostView;
     std::unique_ptr<WindTunnel> windTunnel;
+    std::unique_ptr<CymaticsView> cymatics;
+    juce::TextButton tune440, tune432;
+    std::unique_ptr<juce::ParameterAttachment> tuneWatcher;
     juce::TextButton lorentzOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> lorentzOnAttachment;
     void setShift (Lorentz::Shift);
