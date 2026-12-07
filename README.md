@@ -242,8 +242,9 @@ The Visual C++ runtime is built into the plugin, so it loads on any Windows PC w
 3. In the **Channel rack**, click **+** and add **#07654 v2** (by **V/O/I/D**). It is an instrument (a generator),
    so it goes in the Channel rack, not on a mixer insert.
 
-Mac (only when you build it yourself on a Mac; the GitHub build makes Windows only): the plugin is not signed,
-so macOS may block it. After copying, run
+Mac: download `07654-v2-macOS-VST3.zip` from the release (one plugin for Apple Silicon and Intel; built by
+`.github/workflows/mac.yml`), unzip it and copy `07654 v2.vst3` to `/Library/Audio/Plug-Ins/VST3`. It is signed
+"ad hoc", not notarised by Apple, so macOS may block it: after copying, run
 `sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/07654 v2.vst3"` in Terminal once.
 
 ## Build it on GitHub instead (no compiler needed)

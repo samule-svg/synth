@@ -1,0 +1,83 @@
+name: Build VST3 (Mac)
+
+# The Mac plugin, separate from the Windows build so that a slow or busy Mac runner never holds up the Windows
+# download. It runs on every push to main (and by hand, from the Actions tab: Run workflow), builds one universal
+# plugin (Apple Silicon and Intel) and adds `07654-v2-macOS-VST3.zip` to the release of the current version.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-macos:
+    runs-on: macos-latest   # Apple Silicon; the plugin is still built for both Apple Silicon and Intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -G Xcode -DPLUGIN_COPY_AFTER_BUILD=OFF -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build
+        run: cmake --build build --config Release -- -quiet
+
+      # The name has a "#", which build tools can drop without a word (see CMakeLists.txt): make sure it arrived
+      - name: Check the plugin
+        run: |
+          vst="build/Synth07654_artefacts/Release/VST3/07654 v2.vst3"
+          info="$vst/Contents/Resources/moduleinfo.json"
+          grep '"Name"' "$info" || find build/Synth07654_artefacts/Release/VST3 -maxdepth 4
+          grep -q '"Name": "#07654 v2"' "$info"
+          bin=$(find "$vst/Contents/MacOS" -type f | head -1)
+          lipo -info "$bin"
+          lipo "$bin" -verify_arch arm64 x86_64   # one plugin for Apple Silicon and Intel
+
+      # Not notarised (that needs a paid Apple developer account): sign it "ad hoc" so Apple Silicon Macs will load it
+      - name: Sign (ad hoc)
+        run: |
+          codesign --force --deep --sign - "build/Synth07654_artefacts/Release/VST3/07654 v2.vst3"
+          codesign --verify --deep --verbose=2 "build/Synth07654_artefacts/Release/VST3/07654 v2.vst3"
+
+      - name: Zip (keeps the bundle intact)
+        run: |
+          cd build/Synth07654_artefacts/Release/VST3
+          ditto -c -k --keepParent "07654 v2.vst3" "$GITHUB_WORKSPACE/07654-v2-macOS-VST3.zip"
+          ls -la "$GITHUB_WORKSPACE/07654-v2-macOS-VST3.zip"
+
+      - name: Upload VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: 07654-v2-VST3-macOS
+          path: 07654-v2-macOS-VST3.zip
+
+  release-macos:
+    if: github.ref == 'refs/heads/main'
+    needs: build-macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the Mac build
+        uses: actions/download-artifact@v4
+        with:
+          name: 07654-v2-VST3-macOS
+
+      - name: Read the version
+        id: version
+        run: |
+          v=$(sed -n 's/^project([^ ]* VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          echo "tag=v${v:-1.0.0}" >> "$GITHUB_OUTPUT"
+
+      # Adds the zip to the release the Windows workflow publishes (or replaces it there), leaving the rest as it is
+      - name: Add it to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          files: |
+            07654-v2-macOS-VST3.zip
