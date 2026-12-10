@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include <set>
+#include <map>
 
 namespace
 {
@@ -29,7 +30,8 @@ SynthEditor::SynthEditor (SynthProcessor& p)
                  { "WIND TUNNEL", FlowGraph::colourOf (Reynolds::Regime::laminar), 0, {} },
                  { "\xce\xb3", BoostView::colourOf (Lorentz::Shift::none), 3, {} },   // γ, the Lorentz factor
                  { "FOURIER", FourierView::accent(), 4, {} },
-                 { "GOD FREQUENCY", CymaticsView::gold(), 3, {} }, { "MASTER", silver, 1, {} } } };
+                 { "GOD FREQUENCY", CymaticsView::gold(), 3, {} },
+                 { "STRING THEORY", StringTheoryView::accent(), 6, {} }, { "MASTER", silver, 1, {} } } };
 
     auto& s = processor.apvts;
 
@@ -230,6 +232,28 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     lorentzOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "lz_on", lorentzOn);
     setShift (Lorentz::shiftOf (Lorentz::doppler (s.getRawParameterValue ("lz_beta")->load(), s.getRawParameterValue ("lz_angle")->load())));
 
+    // ---- STRING THEORY (page 3)
+    addKnob ("st_radius",   "RADIUS",   PanelId::strings);
+    addKnob ("st_dims",     "DIMS",     PanelId::strings);
+    addKnob ("st_tension",  "TENSION",  PanelId::strings);
+    addKnob ("st_coupling", "COUPLING", PanelId::strings);
+    addKnob ("st_decay",    "DECAY",    PanelId::strings);
+    addKnob ("st_mix",      "MIX",      PanelId::strings);
+    knobs[knobs.size() - 6]->slider.setTooltip ("Compactification radius R (string units): R and 1/R give the same string (T-duality); 1 is self-dual");
+    knobs[knobs.size() - 5]->slider.setTooltip ("How many dimensions are curled up (1 to 6)");
+    knobs[knobs.size() - 4]->slider.setTooltip ("String tension: brighter, with louder high partials, as it rises");
+    knobs[knobs.size() - 3]->slider.setTooltip ("String coupling g: interactions split each level in two, so partials beat and spread in stereo");
+    knobs[knobs.size() - 2]->slider.setTooltip ("How long the string rings (the lowest partial; higher ones die sooner)");
+    knobs[knobs.size() - 1]->slider.setTooltip ("How loud the string is against the synth");
+    stringView = std::make_unique<StringTheoryView> (processor);
+    addAndMakeVisible (*stringView);
+    stringOn.setButtonText ("ON");
+    stringOn.setClickingTogglesState (true);
+    stringOn.setColour (juce::TextButton::buttonOnColourId, StringTheoryView::accent());
+    stringOn.setTooltip ("String theory on/off");
+    addAndMakeVisible (stringOn);
+    stringOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "st_on", stringOn);
+
     // ---- GOD FREQUENCY: the tuning and the drone
     addKnob ("god_a4",    "A4",    PanelId::god);
     addKnob ("god_tone",  "TONE",  PanelId::god);
@@ -351,15 +375,16 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     selectBand (1);
 
     // ---- the two pages: 1 = the synth, 2 = REYNOLDS (with the wind tunnel) and γ, large
-    const char* tabNames[2] = { "1  SYNTH", "2  REYNOLDS + \xce\xb3" };
-    for (int i = 0; i < 2; ++i)
+    const char* tabNames[numPages] = { "1  SYNTH", "2  REYNOLDS + \xce\xb3", "3  STRING THEORY" };
+    for (int i = 0; i < numPages; ++i)
     {
         auto& t = pageTabs[(size_t) i];
         t.setButtonText (juce::String::fromUTF8 (tabNames[i]));
         t.setColour (juce::TextButton::buttonOnColourId, VoidColours::text);
         t.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
-        t.setConnectedEdges (i == 0 ? juce::Button::ConnectedOnRight : juce::Button::ConnectedOnLeft);
-        t.setTooltip (i == 0 ? "Page 1: the synth" : "Page 2: the REYNOLDS section with its wind tunnel, and the Lorentz boost");
+        t.setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < numPages - 1 ? juce::Button::ConnectedOnRight : 0));
+        t.setTooltip (i == 0 ? "Page 1: the synth" : i == 1 ? "Page 2: the REYNOLDS section with its wind tunnel, and the Lorentz boost"
+                                                         : "Page 3: STRING THEORY, a closed string on curled-up dimensions");
         t.onClick = [this, i] { setPage (i + 1); };
         addAndMakeVisible (t);
     }
@@ -377,22 +402,27 @@ SynthEditor::SynthEditor (SynthProcessor& p)
 // which page a panel is on
 int SynthEditor::pageOf (int id)
 {
-    return id == reynolds || id == tunnel || id == lorentz ? 2 : 1;
+    return id == reynolds || id == tunnel || id == lorentz ? 2 : id == strings ? 3 : 1;
 }
 
 // show one page: its panels' controls appear, the other page's hide; the header (presets, tabs) stays
 void SynthEditor::setPage (int newPage)
 {
-    page = juce::jlimit (1, 2, newPage);
+    page = juce::jlimit (1, numPages, newPage);
     processor.apvts.state.setProperty ("editorPage", page, nullptr);
-    std::set<juce::Component*> secondPage { flowGraph.get(), windTunnel.get(), boostView.get(), &reynoldsOn, &lorentzOn };
+    std::map<juce::Component*, int> onPage { { flowGraph.get(), 2 }, { windTunnel.get(), 2 }, { boostView.get(), 2 }, { &reynoldsOn, 2 }, { &lorentzOn, 2 },
+                                             { stringView.get(), 3 }, { &stringOn, 3 } };
     for (auto& k : knobs)
-        if (pageOf (k->panel) == 2) { secondPage.insert (&k->slider); secondPage.insert (&k->label); }
-    const std::set<juce::Component*> header { &presetBox, &prevPreset, &nextPreset, &pageTabs[0], &pageTabs[1], resizableCorner.get() };
+        if (pageOf (k->panel) != 1) { onPage[&k->slider] = pageOf (k->panel); onPage[&k->label] = pageOf (k->panel); }
+    std::set<juce::Component*> header { &presetBox, &prevPreset, &nextPreset, resizableCorner.get() };
+    for (auto& t : pageTabs) header.insert (&t);
     for (auto* c : getChildren())
         if (header.count (c) == 0)
-            c->setVisible ((secondPage.count (c) > 0) == (page == 2));
-    for (int i = 0; i < 2; ++i)
+        {
+            const auto it = onPage.find (c);
+            c->setVisible ((it == onPage.end() ? 1 : it->second) == page);
+        }
+    for (int i = 0; i < numPages; ++i)
         pageTabs[(size_t) i].setToggleState (page == i + 1, juce::dontSendNotification);
     repaint();
 }
@@ -759,6 +789,7 @@ void SynthEditor::resized()
     // ---- page tabs, in the header
     pageTabs[0].setBounds (300, 16, 110, 28);
     pageTabs[1].setBounds (pageTabs[0].getRight(), 16, 150, 28);
+    pageTabs[2].setBounds (pageTabs[1].getRight(), 16, 150, 28);
 
     // ---- page 1, bottom: EQ on the left, then FOURIER (GOD FREQUENCY under it), and master on the right
     const int masterW = 220;
@@ -791,6 +822,12 @@ void SynthEditor::resized()
     lorentzOn.setBounds (lp.bounds.getRight() - pad - 34, lp.bounds.getY() + 4, 34, 16);
     boostView->setBounds (lp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + bigKnobH + 6));
 
+    // ---- page 3: STRING THEORY, the whole page
+    auto& sp = panels[(size_t) strings];
+    sp.bounds = { margin, pageTop, W - 2 * margin, pageBottom - pageTop };
+    stringOn.setBounds (sp.bounds.getRight() - pad - 34, sp.bounds.getY() + 4, 34, 16);
+    stringView->setBounds (sp.bounds.reduced (pad + 4).withTrimmedTop (titleH + 8 + bigKnobH + 6));
+
     // ---- knobs, in their panels, left to right
     std::array<int, numPanels> used {};
     for (auto& k : knobs)
@@ -808,7 +845,7 @@ void SynthEditor::resized()
             logo.setBounds (p.bounds.getRight() - pad - 56, p.bounds.getY() + 4, 56, 93);
             continue;
         }
-        if (k->panel == reynolds || k->panel == lorentz || k->panel == god)   // no button row: the knobs right under the title, the graph under them
+        if (k->panel == reynolds || k->panel == lorentz || k->panel == god || k->panel == strings)   // no button row: the knobs right under the title, the graph under them
         {
             const int i = used[(size_t) k->panel]++;
             const bool big = k->panel != god;   // page 2: larger knobs

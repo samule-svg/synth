@@ -203,6 +203,27 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthProcessor::createLayout
         l.add (std::make_unique<P> (id ("god_level"), "God Tone Level", R (0.0f, 1.0f, 0.001f), 0.0f, pct()));
     }
 
+    // ---- STRING THEORY: a closed string on curled-up dimensions, plucked by every note
+    {
+        R radius (Strings::minRadius, Strings::maxRadius, 0.001f);
+        radius.setSkewForCentre (1.0f);   // even on a log scale: 0.25 .. 4, with the self-dual radius 1 in the middle
+        R decay (0.1f, 10.0f, 0.001f);
+        decay.setSkewForCentre (2.0f);
+        l.add (std::make_unique<juce::AudioParameterBool> (id ("st_on"), "String On", false));
+        l.add (std::make_unique<P> (id ("st_radius"), "String Radius", radius, 1.0f,
+                   Attr().withStringFromValueFunction ([] (float v, int) { return "R " + juce::String (v, 3); })
+                         .withValueFromStringFunction ([] (const juce::String& t) { return t.removeCharacters ("Rr ").getFloatValue(); })));
+        l.add (std::make_unique<juce::AudioParameterInt> (id ("st_dims"), "String Dimensions", 1, Strings::maxDims, 1,
+                   juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return juce::String (v) + "D"; })
+                                                       .withValueFromStringFunction ([] (const juce::String& t) { return t.getIntValue(); })));
+        l.add (std::make_unique<P> (id ("st_tension"), "String Tension", R (0.0f, 1.0f, 0.001f), 0.5f, pct()));
+        l.add (std::make_unique<P> (id ("st_coupling"), "String Coupling", R (0.0f, 1.0f, 0.001f), 0.2f,
+                   Attr().withStringFromValueFunction ([] (float v, int) { return "g " + juce::String (v, 2); })
+                         .withValueFromStringFunction ([] (const juce::String& t) { return t.removeCharacters ("g ").getFloatValue(); })));
+        l.add (std::make_unique<P> (id ("st_decay"), "String Decay", decay, 2.0f, unit ("s", 2)));
+        l.add (std::make_unique<P> (id ("st_mix"), "String Mix", R (0.0f, 1.0f, 0.001f), 0.5f, pct()));
+    }
+
     // ---- voicing
     l.add (std::make_unique<juce::AudioParameterChoice> (id ("voice_mode"), "Voice Mode", Choices::voiceModes, 0));
     l.add (std::make_unique<juce::AudioParameterInt> (id ("voice_count"), "Polyphony", 1, Synth::maxPolyphony, Synth::maxPolyphony));
@@ -274,6 +295,9 @@ SynthProcessor::SynthProcessor()
     reSpeed = get ("re_speed");
     lzOn = get ("lz_on");             lzBeta = get ("lz_beta");         lzAngle = get ("lz_angle");
     lzTime = get ("lz_time");
+    stOn = get ("st_on");             stRadius = get ("st_radius");     stDims = get ("st_dims");
+    stTension = get ("st_tension");   stCoupling = get ("st_coupling"); stDecay = get ("st_decay");
+    stMix = get ("st_mix");
     godA4 = get ("god_a4");           godTone = get ("god_tone");       godLevel = get ("god_level");
 
     startTimerHz (2);
@@ -318,6 +342,7 @@ void SynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     flow.prepare (sampleRate);
     boost.prepare (sampleRate);
     drone.prepare (sampleRate);
+    strings.prepare (sampleRate);
 
     heldCount = 0;
     monoSlot = -1;
@@ -490,6 +515,12 @@ void SynthProcessor::allNotesOff (bool hard)
 
 void SynthProcessor::handleMidi (const juce::MidiMessage& m)
 {
+    // STRING THEORY plucks its own string for every note (alongside the voices)
+    if (m.isNoteOn())                 strings.noteOn (m.getNoteNumber(), m.getFloatVelocity());
+    else if (m.isNoteOff())           strings.noteOff (m.getNoteNumber(), sustainDown);
+    else if (m.isAllSoundOff() || m.isAllNotesOff()) strings.allOff (m.isAllSoundOff());
+    else if (m.isSustainPedalOff() || m.isResetAllControllers()) strings.pedalUp();
+
     if (m.isNoteOn())                 noteOn (m.getNoteNumber(), m.getFloatVelocity());
     else if (m.isNoteOff())           noteOff (m.getNoteNumber());
     else if (m.isPitchWheel())        bendTarget = juce::jlimit (-1.0f, 1.0f, (float) (m.getPitchWheelValue() - 8192) / 8192.0f);
@@ -614,6 +645,17 @@ void SynthProcessor::render (float* left, float* right, int n)
         for (const auto& v : voices) playing = playing || v.isActive();
         drone.process (left + pos, right + pos, len, God::toneHz[juce::jlimit (0, God::numTones - 1, juce::roundToInt (godTone->load()))],
                        godLevel->load(), playing);
+
+        // STRING THEORY: the plucked strings, following the instrument's pitch (bend, vibrato, tuning, REYNOLDS, γ)
+        Strings::Settings st;
+        st.on = stOn->load() > 0.5f;
+        st.radius = stRadius->load();
+        st.dims = juce::roundToInt (stDims->load());
+        st.tension = stTension->load();
+        st.coupling = stCoupling->load();
+        st.decay = stDecay->load();
+        st.mix = stMix->load();
+        strings.process (left + pos, right + pos, len, st, tick.pitchMod);
 
         // master volume ramps across the tick, so it never steps (applied after the DRIVE section)
         const float step = (masterNow - masterPrev) / (float) len;

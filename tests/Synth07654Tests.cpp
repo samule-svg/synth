@@ -161,7 +161,7 @@ namespace
 
     int countParameters()
     {
-        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 9 + 4 + 4 + 4 + 3 + 1 + 1 + VoidEq::numBands * 3;
+        return 2 * 7 + 3 + 2 + 7 + 4 + 5 + 6 + 11 + 9 + 4 + 4 + 4 + 3 + 7 + 1 + 1 + VoidEq::numBands * 3;
     }
 
     // ------------------------------------------------------------------
@@ -267,7 +267,16 @@ namespace
         }
         check (regimes[0] == 10 && regimes[1] == 10 && regimes[2] == 10, "REYNOLDS presets: 10 laminar, 10 transitional, 10 turbulent");
         check (blue >= 8 && red >= 15, "LORENTZ presets: " + juce::String (blue) + " blueshifted, " + juce::String (red) + " redshifted");
-        for (auto* cat : { "REYNOLDS", "LORENTZ", "FOURIER", "DRIVE", "INFERNO" })
+        int tuned = 0;
+        for (int i = 0; i < Presets::numPresets; ++i)
+            if (juce::String (Presets::categoryNames[Presets::categoryOf (i)]) == "GOD FREQUENCY")
+            {
+                Presets::apply (p->apvts, i);
+                auto* q = p->apvts.getParameter ("god_a4");
+                tuned += std::abs (q->convertFrom0to1 (q->getValue()) - 432.0f) < 0.05f ? 1 : 0;
+            }
+        check (tuned == 30, "GOD FREQUENCY presets are tuned to 432 Hz (" + juce::String (tuned) + ")");
+        for (auto* cat : { "REYNOLDS", "LORENTZ", "FOURIER", "DRIVE", "INFERNO", "GOD FREQUENCY" })
             check (perCategory[cat] == 30, juce::String (cat) + ": 30 presets (" + juce::String (perCategory[cat]) + ")");
         check (quiet == 0, "every preset makes sound");
     }
@@ -1098,6 +1107,135 @@ namespace
     }
 
     // ------------------------------------------------------------------
+    void testStrings()
+    {
+        section ("STRING THEORY: a closed string on curled-up dimensions");
+        Strings::Spectrum a, b;
+        Strings::compute (1.0f, 1, 0.5f, a);
+        check (a.count == Strings::maxModes && std::abs (a.modes[0].mass2 - 1.0f) < 1e-4f && std::abs (a.modes[1].mass2 - 2.0f) < 1e-4f
+               && std::abs (a.modes[1].ratio - std::sqrt (2.0f)) < 1e-4f, "R 1, one circle: M^2 = 1, 2, ... so the partials are at 1, sqrt 2, ...");
+        for (int d : { 1, 3, 6 })
+        {
+            Strings::compute (1.0f, d, 0.5f, a);
+            check (std::abs (a.modes[0].degeneracy - (float) (4 * d + 1)) < 0.5f,
+                   juce::String (d) + " curled-up dimension(s): the lightest level is shared by " + juce::String (a.modes[0].degeneracy, 0) + " states (4D + 1 = "
+                   + juce::String (4 * d + 1) + ")");
+        }
+        // T-duality: R and 1/R give the same spectrum, in every number of dimensions
+        int dualOk = 0, dualAll = 0;
+        for (float R : { 0.3f, 0.5f, 0.77f, 1.6f, 2.7f })
+            for (int d = 1; d <= Strings::maxDims; ++d)
+            {
+                Strings::compute (R, d, 0.5f, a);
+                Strings::compute (1.0f / R, d, 0.5f, b);
+                bool same = a.count == b.count;
+                for (int k = 0; same && k < a.count; ++k)
+                    same = std::abs (a.modes[(size_t) k].mass2 - b.modes[(size_t) k].mass2) < 1e-3f * (1.0f + a.modes[(size_t) k].mass2)
+                        && std::abs (a.modes[(size_t) k].degeneracy - b.modes[(size_t) k].degeneracy) < 0.5f;
+                dualOk += same ? 1 : 0;
+                ++dualAll;
+            }
+        check (dualOk == dualAll, "T-duality: R and 1/R give the same masses and degeneracies (" + juce::String (dualOk) + " of " + juce::String (dualAll) + ")");
+        // tension tilts the loudness: high partials louder at high tension
+        Strings::compute (1.0f, 2, 0.0f, a);
+        Strings::compute (1.0f, 2, 1.0f, b);
+        check (b.modes[10].amp / b.modes[0].amp > 3.0f * a.modes[10].amp / a.modes[0].amp, "TENSION brightens the string");
+
+        const double sr = 48000.0;
+        auto play = [&] (std::function<void (juce::AudioProcessorValueTreeState&)> setup, std::vector<Note> notes, double seconds, std::vector<float>& cap)
+        {
+            auto p = makeProcessor (1, sr, 256);
+            makeSine (p->apvts);
+            setup (p->apvts);
+            cap.clear();
+            run (*p, 1, sr, 256, seconds, notes, {}, &cap);
+        };
+        {
+            std::vector<float> plain, off;
+            play ([] (auto&) {}, chord (1.0), 1.5, plain);
+            play ([&] (auto& st) { setParam (st, "st_radius", 0.5f); setParam (st, "st_dims", 4.0f); setParam (st, "st_mix", 1.0f); }, chord (1.0), 1.5, off);
+            check (plain == off, "off: bit-identical");
+        }
+        // on: the partials sit where the spectrum says (A3, R 1, one circle: 220 Hz x 1, 1.414, 1.732, 2, 2.236)
+        auto stringOnly = [&] (float R, int d, float coupling, std::vector<float>& cap, double seconds = 1.5, double hold = 1.0)
+        {
+            play ([&] (auto& st) { setParam (st, "osc1_level", 0.0f); setParam (st, "st_on", 1.0f); setParam (st, "st_radius", R); setParam (st, "st_dims", (float) d);
+                                   setParam (st, "st_coupling", coupling); setParam (st, "st_mix", 1.0f); setParam (st, "st_decay", 4.0f); },
+                  { { 57, 0.9f, 0.0, hold } }, seconds, cap);
+        };
+        {
+            std::vector<float> cap;
+            stringOnly (1.0f, 1, 0.0f, cap);
+            Fourier::Analyser fa;
+            fa.setOrder (14 - 1);   // 8192
+            const auto& db = fa.analyse (cap.data() + (size_t) (0.1 * sr));
+            const double binHz = sr / fa.getSize();
+            int found = 0;
+            for (float ratio : { 1.0f, std::sqrt (2.0f), std::sqrt (3.0f), 2.0f, std::sqrt (5.0f) })
+            {
+                const int k = (int) std::round (220.0 * ratio / binHz);
+                float here = -200.0f, around = -200.0f;
+                for (int j = k - 2; j <= k + 2; ++j) here = juce::jmax (here, db[(size_t) j]);
+                for (int j = k - 6; j <= k - 4; ++j) around = juce::jmax (around, db[(size_t) j]);
+                found += here > around + 15.0f ? 1 : 0;
+            }
+            check (found == 5, "the string sounds its spectrum: partials at 220 Hz x 1, sqrt 2, sqrt 3, 2, sqrt 5 (" + juce::String (found) + " of 5)");
+            double tail = 0.0;
+            for (size_t i = (size_t) (1.45 * sr); i < cap.size(); ++i) tail = juce::jmax (tail, (double) std::abs (cap[i]));
+            check (tail < 1.0e-3, "released, it stops ringing (" + juce::String (tail, 6) + ")");
+        }
+        {
+            std::vector<float> small, large;
+            stringOnly (0.5f, 2, 0.0f, small);
+            stringOnly (2.0f, 2, 0.0f, large);
+            double diff = 0.0, peak = 0.0;
+            for (size_t i = 0; i < small.size(); ++i) { diff = juce::jmax (diff, (double) std::abs (small[i] - large[i])); peak = juce::jmax (peak, (double) std::abs (small[i])); }
+            check (peak > 0.01 && diff < 1.0e-4 * peak, "T-duality, heard: R 0.5 and R 2 sound the same (largest difference " + juce::String (diff / peak, 7) + " of the peak)");
+        }
+        // the worst case: 16 strings, 6 dimensions, full coupling
+        {
+            auto p = makeProcessor (2, sr, 512);
+            setParam (p->apvts, "st_on", 1.0f); setParam (p->apvts, "st_dims", 6.0f); setParam (p->apvts, "st_coupling", 1.0f);
+            setParam (p->apvts, "st_radius", 0.77f); setParam (p->apvts, "st_decay", 10.0f);
+            std::vector<Note> many;
+            for (int k = 0; k < 16; ++k) many.push_back ({ 40 + k * 3, 0.9f, 0.0, 3.0 });
+            const auto t0 = std::chrono::steady_clock::now();
+            const auto st = run (*p, 2, sr, 512, 2.0, many);
+            const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+            std::cout << "  STRING THEORY worst case (16 strings, 6 dimensions, full coupling): " << juce::String (100.0 * secs / 2.0, 1) << " % of real time (this build)" << std::endl;
+            check (std::isfinite (st.peak) && st.peak < 1.5f, "worst case stays finite and below clipping");
+        }
+        // sweeping the radius while notes ring: smooth
+        {
+            auto p = makeProcessor (1, sr, 256);
+            makeSine (p->apvts);
+            setParam (p->apvts, "osc1_level", 0.0f); setParam (p->apvts, "st_on", 1.0f); setParam (p->apvts, "st_mix", 1.0f); setParam (p->apvts, "st_dims", 3.0f);
+            std::vector<float> cap;
+            int blockNo = 0;
+            run (*p, 1, sr, 256, 2.0, { { 57, 0.9f, 0.0, 2.0 } }, [&] (int, juce::MidiBuffer&)
+            {
+                const float t = (float) (blockNo++) / (float) (2.0 * sr / 256);
+                setParam (p->apvts, "st_radius", std::exp (std::log (0.25f) + std::log (16.0f) * t));
+            }, &cap);
+            float jump = 0.0f;
+            for (size_t i = (size_t) (0.05 * sr); i + 1 < cap.size(); ++i) jump = juce::jmax (jump, std::abs (cap[i + 1] - cap[i]));
+            check (std::all_of (cap.begin(), cap.end(), [] (float v) { return std::isfinite (v); }) && jump < 0.2f,
+                   "sweeping RADIUS from 0.25 to 4 while a string rings: no jumps (largest step " + juce::String (jump, 4) + ")");
+        }
+        // page 3
+        {
+            auto p = makeProcessor (2, sr, 512);
+            std::unique_ptr<SynthEditor> ed (dynamic_cast<SynthEditor*> (p->createEditor()));
+            if (ed == nullptr) { check (false, "editor"); return; }
+            ed->setPage (3);
+            setParam (p->apvts, "st_dims", 6.0f);
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds());
+            check (ed->getStringView().isVisible() && ! ed->getFourierView().isVisible() && ed->getStringView().getFold() == 5,
+                   "page 3: STRING THEORY alone; 6 dimensions draw the quintic (k = 5)");
+        }
+    }
+
+    // ------------------------------------------------------------------
     void testFourier()
     {
         section ("FOURIER: spectrum and spectrogram");
@@ -1572,6 +1710,25 @@ namespace
                 }
                 setParam (p->apvts, "god_a4", 440.0f);
                 setParam (p->apvts, "god_level", 0.0f);
+
+                // and page 3, STRING THEORY, with a chord ringing (...-strings.png)
+                if (auto* se = dynamic_cast<SynthEditor*> (ed.get())) se->setPage (3);
+                setParam (p->apvts, "st_on", 1.0f);
+                setParam (p->apvts, "st_dims", 6.0f);
+                setParam (p->apvts, "st_radius", 0.7f);
+                setParam (p->apvts, "st_coupling", 0.4f);
+                setParam (p->apvts, "st_decay", 6.0f);
+                run (*p, 2, 48000.0, 512, 0.6, chord (2.0));
+                for (int i = 0; i < 6; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+                {
+                    auto shot = ed->createComponentSnapshot (ed->getLocalBounds());
+                    auto f = snapshot.getSiblingFile (snapshot.getFileNameWithoutExtension() + "-strings.png");
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (shot, o);
+                }
+                setParam (p->apvts, "st_on", 0.0f);
+                if (auto* se = dynamic_cast<SynthEditor*> (ed.get())) se->setPage (1);
             }
         }
     }
@@ -1626,6 +1783,13 @@ namespace
         q->setStateInformation (mb.getData(), (int) mb.getSize());
         std::unique_ptr<SynthEditor> ed2 (dynamic_cast<SynthEditor*> (q->createEditor()));
         check (ed2 != nullptr && ed2->getPage() == 2 && ed2->getWindTunnel().isVisible(), "a saved session reopens on its page");
+        if (ed2 != nullptr)
+        {
+            ed2->setPage (3);
+            int sliders = 0;
+            for (auto* c : ed2->getChildren()) sliders += dynamic_cast<juce::Slider*> (c) != nullptr && c->isVisible() ? 1 : 0;
+            check (sliders == 6 && ed2->getStringView().isVisible() && ! ed2->getWindTunnel().isVisible(), "page 3: the 6 STRING THEORY knobs and its graphs");
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1876,6 +2040,7 @@ int main (int argc, char* argv[])
     testFourier();   // quick: always runs
     testLorentz();
     testGod();
+    testStrings();
     // paths may be relative to where the program was started
     auto fileArg = [&] (int i) { return argc > i ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[i]) : juce::File(); };
     testEditor (fileArg (2));

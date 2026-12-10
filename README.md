@@ -2,7 +2,7 @@
 
 A polyphonic synthesizer by **V/O/I/D**: two oscillators, unison, sub and noise, a sampler (one sample or a
 multisample with velocity layers), a resonant filter with its own envelope, an amp envelope, an LFO,
-Poly / Mono / Legato with glide, 219 presets (including 10 pianos, 10 pipe organs, 30 DRIVE, 30 INFERNO, 30 REYNOLDS, 30 LORENTZ and 30 FOURIER sounds), and a 10-band EQ on a live spectral graph (built on TAR PIT's EQ).
+Poly / Mono / Legato with glide, 249 presets (including 10 pianos, 10 pipe organs, 30 DRIVE, 30 INFERNO, 30 REYNOLDS, 30 LORENTZ, 30 FOURIER and 30 GOD FREQUENCY sounds), and a 10-band EQ on a live spectral graph (built on TAR PIT's EQ).
 
 Built with JUCE 8.0.4. CMake downloads JUCE automatically the first time you build.
 
@@ -32,6 +32,7 @@ the first one keep opening with it.
 | **Reynolds** | On; Re (Reynolds number, 100 to 100,000), Depth, Speed; a live graph of the pitch, named and coloured by flow regime; a wind tunnel under it |
 | **γ** (Lorentz boost) | On; β (speed, 0 to 0.99 c), θ (direction against the line of sight), Time; a picture of the wavefronts, named and coloured blueshift / redshift |
 | **God Frequency** | 440 / 432 buttons; A4 (tuning, 415 to 466 Hz), Tone (432 Hz or a Solfeggio frequency), Level; a cymatic figure of the tone |
+| **String Theory** (page 3) | On; Radius, Dims, Tension, Coupling, Decay, Mix; a Calabi-Yau slice, the closed string on its circle, the mass spectrum and a T-duality map |
 | **Fourier** | SIZE (1K, 2K, 4K, 8K), FREEZE; the Fourier transform of the output (spectrum, loudest note) and a spectrogram under it |
 | **Sampler** | On, LOAD / CLEAR, No Loop / Loop / Ping-Pong, Key Track; Level, Root, Tune, Fine, Start, Loop In, Loop Out, X-Fade |
 | **Output EQ** | 10 bands (low shelf, 8 bells, high shelf) on a spectrum of the output: drag a node (frequency, gain), scroll on it (Q), double-click it (0 dB) |
@@ -39,8 +40,8 @@ the first one keep opening with it.
 
 MIDI: notes and velocity, pitch bend, mod wheel (vibrato), sustain pedal, All Notes Off / All Sound Off.
 Double-click any knob to put it back to its default. Hover over a knob to see its full name.
-The window has **two pages**, switched with the tabs at the top: **1 SYNTH** (everything else) and **2 REYNOLDS + γ**
-(the REYNOLDS section with its wind tunnel, and the γ Lorentz boost, both large). The preset menu is on both; the
+The window has **three pages**, switched with the tabs at the top: **1 SYNTH** (everything else), **2 REYNOLDS + γ**
+(the REYNOLDS section with its wind tunnel, and the γ Lorentz boost, both large) and **3 STRING THEORY**. The preset menu is on both; the
 page you were on is saved with the session.
 The window is resizable: drag its bottom-right corner (from half to twice its normal size, 1600 x 860; it keeps its
 shape). The size is saved with the session.
@@ -125,6 +126,41 @@ The picture shows the tuning and the tone, and the tone as a cymatic figure (the
 vibrating at that frequency, stylised): more rings and spokes as the frequency rises; it glows while the drone sounds.
 These frequencies' special meanings come from tradition, not physics: the panel tunes and adds a tone, nothing more.
 
+## The STRING THEORY page
+
+Every note also plucks a closed string that lives in a spacetime with some dimensions curled up into circles of
+radius R. What you hear is the string's **mass spectrum**, played as partials over the note. For each curled-up
+dimension the string has a momentum number n (waves running round the circle) and a winding number w (times it is
+wrapped round it), plus its own vibration level N:
+
+    M² = N + Σ [ (n/R)² + (wR)² ]
+
+The 16 lightest levels above zero become the partials, the lightest at the note's pitch. Swapping R for 1/R (and n for
+w) leaves every mass unchanged: **T-duality**. So RADIUS 0.5 and RADIUS 2 sound exactly the same, and R = 1 is the
+self-dual radius.
+
+- **RADIUS**: 0.25 to 4. Small and large radii give dense, cluster-like spectra; near 1 the partials are √1, √2, √3...
+- **DIMS**: 1 to 6 curled-up dimensions (6, as in superstring theory). More dimensions: more states share each level.
+- **TENSION**: brighter (high partials louder) as it rises. **COUPLING**: the string coupling g; interactions split each
+  level in two, so the partials beat and spread in stereo. **DECAY**: how long it rings. **MIX**: against the synth.
+
+The page shows four views of the same string:
+- **CALABI-YAU SLICE**: a slice of the curled-up space drawn as Andrew Hanson drew the quintic (the surface
+  z1^k + z2^k = 1 in k² patches, projected into 3D and turning); k grows with DIMS, and 6 dimensions give the quintic.
+  It glows while strings sound.
+- **CLOSED STRING**: the curled-up dimension as a cylinder whose girth is R, with the loudest level's string on it:
+  wound w times round, n waves travelling round it, N wiggles of its own.
+- **MASS SPECTRUM**: the 16 partials over the note (log scale), their set loudness, how many states share each level,
+  and, in white, how loud each is ringing right now.
+- **T-DUALITY**: every level's mass against the radius from 0.25 to 4: a mirror image about R = 1. The current radius and
+  its dual are marked.
+
+This is the textbook picture of a closed bosonic string on a torus, simplified to make a sound: a musical model, not a
+calculation of any real physics.
+
+**Presets: GOD FREQUENCY** (30): all tuned to A = 432 Hz; most add a drone at 432 Hz or one of the Solfeggio
+frequencies (singing bowls, choirs, pads, drones, bells, keys).
+
 ## The FOURIER panel
 
 Beside REYNOLDS: what the synth is playing, taken apart into its frequencies. It only listens and never changes the sound.
@@ -179,11 +215,12 @@ Read and edit them in this order: each file only depends on the ones above it.
 | 5 | `Source/Reynolds.h` | C++ | The REYNOLDS flow: laminar, transitional (intermittent bursts), turbulent (Lorenz + Kolmogorov cascade) |
 | 5b | `Source/Lorentz.h` | C++ | The γ section: Lorentz factor, relativistic Doppler factor, the gliding boost |
 | 5c | `Source/GodFrequency.h` | C++ | The GOD FREQUENCY section: the A4 tuning, the Solfeggio tones, the drone |
-| 5d | `Source/Fourier.h` | C++ | The FOURIER panel's analysis: the output's last moments, the Fourier transform, the spectrogram colours |
+| 5d | `Source/StringTheory.h` | C++ | The STRING THEORY section: the closed string's mass spectrum (T-dual) and the plucked strings |
+| 5e | `Source/Fourier.h` | C++ | The FOURIER panel's analysis: the output's last moments, the Fourier transform, the spectrogram colours |
 | 6 | `Source/SynthVoice.h` | C++ | The sound engine: oscillators, sample playback, envelopes, filter, and one voice |
 | 7 | `Source/PluginProcessor.h` | C++ | The plugin's audio side (declarations) and the choice lists |
 | 8 | `Source/PluginProcessor.cpp` | C++ | All parameters, MIDI, voice allocation (stealing, mono, legato, sustain), rendering, sample loading |
-| 9 | `Source/Presets.h` | C++ | The 219 presets (generated by `tools/presets.py`) |
+| 9 | `Source/Presets.h` | C++ | The 249 presets (generated by `tools/presets.py`) |
 | 10 | `Source/PresetSystem.h` | C++ | Loading presets and checking them |
 | 11 | `Source/Logo.h` | C++ | The emblem beside MASTER: the pencil strokes from the drawing, painted in graphite grey |
 | 12 | `Source/LookAndFeel.h` | C++ | The V/O/I/D look: knobs, colours, binary buttons, shared with TAR PIT |
@@ -195,7 +232,7 @@ Read and edit them in this order: each file only depends on the ones above it.
 | 18 | `tests/CMakeLists.txt`, `tests/Synth07654Tests.cpp` | CMake + C++ | Test program: plays the synth through stress tests and loads the built VST3 like a host |
 | 19 | `.github/workflows/build.yml` | YAML | Builds the Windows VST3 on GitHub, runs the tests, publishes the download |
 | 20 | `.vscode/extensions.json`, `.vscode/settings.json` | JSON | VS Code suggests the right extensions and sets up CMake |
-| 21 | `docs/07654_screenshot.png`, `docs/07654_screenshot_page2.png` | - | Screenshots of the plugin (page 1 and page 2) |
+| 21 | `docs/07654_screenshot.png`, `docs/07654_screenshot_page2.png`, `docs/07654_screenshot_page3.png` | - | Screenshots of the plugin (pages 1, 2 and 3) |
 
 ---
 
@@ -277,7 +314,9 @@ samples, missing files, swapping samples while notes play), the REYNOLDS section
 turbulent only part of the time, turbulent all the time and rougher, stronger with higher Re; the graph follows the
 pitch; the wind tunnel's wake is calm in laminar flow and stirred more and more towards turbulent), the γ section (γ and D against their formulas; A3 heard an octave up coming at 0.6 c, an octave down going
 away, lowered by 1/γ across and unshifted at 70.5°; off and 0 c bit-identical; TIME stretches the attack by 1/D; it
-glides; the panel's name and colour), the GOD FREQUENCY section (A4 at 432 Hz plays 432 Hz, at 440 nothing changes; every drone tone at its exact
+glides; the panel's name and colour), the STRING THEORY section (the mass levels and their degeneracy, T-duality in every number of dimensions and heard
+(R 0.5 and R 2 sound the same), the partials where the spectrum puts them, off bit-identical, the worst case, sweeping
+RADIUS without jumps), the GOD FREQUENCY section (A4 at 432 Hz plays 432 Hz, at 440 nothing changes; every drone tone at its exact
 frequency, only while notes sound, fading in without a click; the 432 button), the FOURIER panel (a sine reads its exact level at every FFT size, the peak is in the right place, a played A4 is
 found at 440 Hz, the spectrogram lights up at the right height, the size is saved), the DRIVE section (off is bit-identical to no section; the harmonics each type and INFERNO add; aliasing on a hard-clipped high
 note; steady level; MIX and GRIT; no clicks when switching), the 10-band EQ and the conversion of 5-band sessions,

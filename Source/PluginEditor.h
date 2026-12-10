@@ -5,6 +5,7 @@
 #include "EqGraph.h"
 #include "Logo.h"
 #include <memory>
+#include <complex>
 #include <vector>
 
 // A row of buttons for a choice parameter (waveform, filter type, voice mode): one lit at a time.
@@ -568,6 +569,357 @@ private:
     float turn = 0.0f;
 };
 
+// The STRING THEORY page's picture, four views of the same string:
+//
+//   CALABI-YAU          a slice of the curled-up space, drawn the way Andrew Hanson drew the quintic: the complex
+//                       surface z1^k + z2^k = 1 cut into k² patches, projected into 3D and turning. k grows with DIMS
+//                       (6 curled-up dimensions: k = 5, the famous quintic). It glows with the strings sounding.
+//   CLOSED STRING       the extra dimension as a cylinder whose girth is R. The loudest partial's string is drawn on
+//                       it: wound w times round the circle, with n waves travelling round it and N wiggles of its own.
+//   MASS SPECTRUM       the 16 partials: where each sits over the note (log scale), how loud it is set to be, how many
+//                       states share it (degeneracy), and, lit up, how loud it rings right now.
+//   T-DUALITY           every level's mass against the radius, from 0.25 to 4 on a log scale: the picture is a mirror
+//                       image about R = 1 (the self-dual radius), because R and 1/R make the same string. The current
+//                       radius and its dual are marked.
+class StringTheoryView : public juce::Component, private juce::Timer
+{
+public:
+    static juce::Colour accent() { return juce::Colour (0xff4fe3c1); }   // aquamarine
+
+    explicit StringTheoryView (SynthProcessor& p) : processor (p)
+    {
+        radius = p.apvts.getRawParameterValue ("st_radius");
+        dims = p.apvts.getRawParameterValue ("st_dims");
+        tension = p.apvts.getRawParameterValue ("st_tension");
+        coupling = p.apvts.getRawParameterValue ("st_coupling");
+        on = p.apvts.getRawParameterValue ("st_on");
+        setInterceptsMouseClicks (false, false);
+        startTimerHz (30);
+    }
+
+    // the folding exponent of the Calabi-Yau slice for a number of curled-up dimensions
+    static int foldFor (int d) { static const int k[] = { 2, 2, 3, 3, 4, 4, 5 }; return k[juce::jlimit (0, 6, d)]; }
+
+    // the slice of z1^k + z2^k = 1 (Hanson): k² patches, each a grid of 3D points
+    static void buildManifold (int k, std::vector<std::array<float, 3>>& points, int grid)
+    {
+        points.clear();
+        using C = std::complex<float>;
+        const float a = juce::MathConstants<float>::pi / 4.0f;
+        for (int k1 = 0; k1 < k; ++k1)
+            for (int k2 = 0; k2 < k; ++k2)
+                for (int i = 0; i < grid; ++i)
+                    for (int j = 0; j < grid; ++j)
+                    {
+                        const float x = juce::MathConstants<float>::halfPi * (float) i / (float) (grid - 1);
+                        const float y = -1.1f + 2.2f * (float) j / (float) (grid - 1);
+                        const C z (x, y);
+                        const C z1 = std::polar (1.0f, juce::MathConstants<float>::twoPi * (float) k1 / (float) k) * std::pow (std::cos (z), 2.0f / (float) k);
+                        const C z2 = std::polar (1.0f, juce::MathConstants<float>::twoPi * (float) k2 / (float) k) * std::pow (std::sin (z), 2.0f / (float) k);
+                        points.push_back ({ z1.real(), z2.real(), std::cos (a) * z1.imag() + std::sin (a) * z2.imag() });
+                    }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const auto colour = accent();
+        const bool active = on->load() > 0.5f;
+        const float alpha = active ? 1.0f : 0.45f;
+        const auto& spec = processor.getStrings().getSpectrum();
+        Strings::Spectrum local;
+        if (spec.count == 0) Strings::compute (radius->load(), juce::roundToInt (dims->load()), tension->load(), local);
+        const auto& sp = spec.count > 0 ? spec : local;
+
+        // the four areas
+        auto area = r;
+        auto info = area.removeFromBottom (22.0f);
+        const float cyW = juce::jmin (area.getHeight(), area.getWidth() * 0.36f);
+        auto cy = area.removeFromLeft (cyW);
+        area.removeFromLeft (8.0f);
+        auto ws = area.removeFromLeft (area.getWidth() * 0.32f);
+        area.removeFromLeft (8.0f);
+        auto ms = area.removeFromTop (area.getHeight() * 0.5f - 4.0f);
+        area.removeFromTop (8.0f);
+        auto td = area;
+
+        for (auto box : { cy, ws, ms, td })
+        {
+            g.setColour (juce::Colour (0xff111215));
+            g.fillRoundedRectangle (box, 5.0f);
+            g.setColour (colour.withAlpha (0.35f));
+            g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f);
+        }
+        auto title = [&] (juce::Rectangle<float> box, const juce::String& t, const juce::String& right)
+        {
+            auto line = box.reduced (10.0f, 6.0f).removeFromTop (16.0f);
+            g.setColour (colour.withAlpha (alpha));
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.drawText (t, line, juce::Justification::centredLeft, false);
+            g.setColour (VoidColours::textDim);
+            g.setFont (juce::FontOptions (10.5f));
+            g.drawText (right, line, juce::Justification::centredRight, false);
+        };
+
+        float loud = 0.0f;
+        int loudest = 0;
+        for (int i = 0; i < sp.count; ++i)
+        {
+            const float v = processor.getStrings().partialLevel (i);
+            if (v > loud) { loud = v; loudest = i; }
+        }
+        const float glow = juce::jlimit (0.0f, 1.0f, loud * 40.0f);
+
+        paintManifold (g, cy, alpha, glow);
+        title (cy, "CALABI-YAU SLICE", "z1^" + juce::String (fold) + " + z2^" + juce::String (fold) + " = 1   " + juce::String (fold * fold) + " patches");
+        paintString (g, ws, sp, loud > 1.0e-6f ? loudest : 0, alpha);
+        const auto& lm = sp.modes[(size_t) (loud > 1.0e-6f ? loudest : 0)];
+        title (ws, "CLOSED STRING", "n " + juce::String (lm.n) + "   w " + juce::String (lm.w) + "   N " + juce::String (lm.N));
+        paintSpectrum (g, ms, sp, alpha);
+        title (ms, "MASS SPECTRUM", juce::String (sp.count) + " partials over the note");
+        paintDuality (g, td, alpha);
+        title (td, "T-DUALITY", "mass against radius, R and 1/R alike");
+
+        // the summary
+        const float R = radius->load();
+        const juce::String self = std::abs (R - 1.0f) < 0.01f ? "SELF-DUAL" : "dual to R " + juce::String (1.0f / R, 3);
+        g.setColour (VoidColours::textDim);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText ("R " + juce::String (R, 3) + "  (" + self + ")     " + juce::String (juce::roundToInt (dims->load())) + " curled-up dimension"
+                    + (juce::roundToInt (dims->load()) > 1 ? "s" : "") + juce::String::fromUTF8 ("     lightest level: M\xc2\xb2 = ") + juce::String (sp.count > 0 ? sp.modes[0].mass2 : 0.0f, 3)
+                    + " (" + juce::String (sp.count > 0 ? sp.modes[0].degeneracy : 0.0f, 0) + " states)     strings sounding: "
+                    + juce::String (processor.getStrings().soundingStrings()) + (active ? "" : "     OFF"),
+                    info.reduced (4.0f, 0.0f), juce::Justification::centredLeft, false);
+    }
+
+    int getFold() const { return fold; }
+
+private:
+    void paintManifold (juce::Graphics& g, juce::Rectangle<float> box, float alpha, float glow)
+    {
+        const int k = foldFor (juce::roundToInt (dims->load()));
+        if (k != fold || points.empty()) { fold = k; buildManifold (fold, points, grid); }
+        const auto c = box.reduced (14.0f).withTrimmedTop (18.0f);
+        const float scale = juce::jmin (c.getWidth(), c.getHeight()) * 0.25f;
+        juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (box.reduced (2.0f).toNearestInt());
+        const float ca = std::cos (spin), sa = std::sin (spin), cb = std::cos (0.45f), sb = std::sin (0.45f);
+        auto project = [&] (const std::array<float, 3>& q)
+        {
+            const float x1 = q[0] * ca - q[2] * sa, z1 = q[0] * sa + q[2] * ca;   // turn about the vertical
+            const float y1 = q[1] * cb - z1 * sb, z2 = q[1] * sb + z1 * cb;       // tilt towards us
+            const float persp = 3.2f / (3.2f + z2);
+            return std::make_pair (juce::Point<float> (c.getCentreX() + x1 * scale * persp, c.getCentreY() - y1 * scale * persp), z2);
+        };
+        const int patches = fold * fold;
+        for (int pch = 0; pch < patches; ++pch)
+        {
+            const auto hue = juce::Colour::fromHSV (0.42f + 0.18f * (float) pch / (float) patches, 0.6f, 1.0f, 1.0f);
+            juce::Path mesh;
+            const size_t base = (size_t) (pch * grid * grid);
+            for (int i = 0; i < grid; ++i)
+                for (int j = 0; j < grid; ++j)
+                {
+                    const auto a = project (points[base + (size_t) (i * grid + j)]).first;
+                    if (j + 1 < grid) { mesh.startNewSubPath (a); mesh.lineTo (project (points[base + (size_t) (i * grid + j + 1)]).first); }
+                    if (i + 1 < grid) { mesh.startNewSubPath (a); mesh.lineTo (project (points[base + (size_t) ((i + 1) * grid + j)]).first); }
+                }
+            g.setColour (hue.withAlpha (alpha * (0.28f + 0.5f * glow)));
+            g.strokePath (mesh, juce::PathStrokeType (0.8f));
+        }
+    }
+
+    void paintString (juce::Graphics& g, juce::Rectangle<float> box, const Strings::Spectrum& sp, int which, float alpha)
+    {
+        const auto c = box.reduced (16.0f).withTrimmedTop (20.0f);
+        const float R = radius->load();
+        const float girth = juce::jlimit (12.0f, c.getWidth() * 0.45f, c.getWidth() * 0.2f * R);   // the circle's radius on screen (grows with R)
+        const float cx = c.getCentreX(), top = c.getY() + 16.0f, bottom = c.getBottom() - 16.0f;
+        const float ell = girth * 0.32f;   // perspective of the circle
+        // the cylinder: the curled-up dimension (round) times one of the large ones (up)
+        g.setColour (accent().withAlpha (0.18f * alpha));
+        g.fillRect (cx - girth, top, 2.0f * girth, bottom - top);
+        g.setColour (accent().withAlpha (0.5f * alpha));
+        g.drawEllipse (cx - girth, top - ell, 2.0f * girth, 2.0f * ell, 1.0f);
+        g.drawLine (cx - girth, top, cx - girth, bottom, 1.0f);
+        g.drawLine (cx + girth, top, cx + girth, bottom, 1.0f);
+        juce::Path rim;
+        rim.addCentredArc (cx, bottom, girth, ell, 0.0f, juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi * 3.0f, true);
+        g.strokePath (rim, juce::PathStrokeType (1.0f));
+        g.setFont (juce::FontOptions (10.0f));
+        g.setColour (VoidColours::textDim);
+        g.drawText (juce::String::fromUTF8 ("2\xcf\x80R"), juce::Rectangle<float> (cx - girth, bottom + ell + 2.0f, 2.0f * girth, 12.0f), juce::Justification::centred, false);
+
+        // the string of the chosen level: wound |w| times (a loop on the surface when w = 0), n waves running round, N wiggles
+        const auto& m = sp.modes[(size_t) juce::jlimit (0, juce::jmax (0, sp.count - 1), which)];
+        const int w = std::abs (m.w), n = m.n, N = juce::jmax (1, m.N + 1);
+        const int steps = 360;
+        juce::Path front, back;
+        bool frontStarted = false, backStarted = false;
+        juce::Point<float> prev;
+        float prevDepth = 0.0f;
+        for (int i = 0; i <= steps; ++i)
+        {
+            const float s = (float) i / (float) steps;   // along the string, 0..1 (closed)
+            const float wiggle = 0.10f * std::sin (juce::MathConstants<float>::twoPi * (float) N * s - 3.0f * phase);
+            float theta, height;
+            if (w > 0)
+            {
+                theta = juce::MathConstants<float>::twoPi * (float) w * s + phase * (float) n * 0.5f;
+                height = 0.15f + 0.7f * s + wiggle * 0.5f;
+            }
+            else
+            {
+                theta = 0.9f * std::sin (juce::MathConstants<float>::twoPi * s) + phase * (float) n * 0.5f;
+                height = 0.5f + 0.28f * std::cos (juce::MathConstants<float>::twoPi * s) + wiggle * 0.5f;
+            }
+            const float depth = std::cos (theta);
+            const juce::Point<float> pt (cx + girth * (1.0f + wiggle) * std::sin (theta), top + (bottom - top) * height + ell * depth * 0.6f);
+            if (i > 0)
+            {
+                auto& path = depth >= 0.0f ? front : back;
+                bool& started = depth >= 0.0f ? frontStarted : backStarted;
+                if (! started || (prevDepth >= 0.0f) != (depth >= 0.0f)) { path.startNewSubPath (prev); started = true; }
+                path.lineTo (pt);
+            }
+            prev = pt; prevDepth = depth;
+        }
+        g.setColour (accent().withAlpha (0.3f * alpha));
+        g.strokePath (back, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved));
+        g.setColour (accent().withAlpha (alpha));
+        g.strokePath (front, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (VoidColours::textDim);
+        g.setFont (juce::FontOptions (10.0f));
+        g.drawText (w > 0 ? "wound " + juce::String (w) + "x round the circle" : "not wound: a loop moving round it",
+                    c.withTop (c.getBottom() - 12.0f).translated (0.0f, 14.0f), juce::Justification::centred, false);
+    }
+
+    void paintSpectrum (juce::Graphics& g, juce::Rectangle<float> box, const Strings::Spectrum& sp, float alpha)
+    {
+        const auto c = box.reduced (14.0f).withTrimmedTop (18.0f).withTrimmedBottom (12.0f);
+        float maxRatio = 2.0f;
+        for (int i = 0; i < sp.count; ++i) maxRatio = juce::jmax (maxRatio, sp.modes[(size_t) i].ratio);
+        auto xOf = [&] (float ratio) { return c.getX() + c.getWidth() * std::log (ratio) / std::log (maxRatio * 1.05f); };
+        g.setFont (juce::FontOptions (9.0f));
+        for (int h = 1; h <= 16; h *= 2)   // octaves over the note
+        {
+            if ((float) h > maxRatio * 1.05f) break;
+            const float x = xOf ((float) h);
+            g.setColour (juce::Colour (0xff24262b));
+            g.drawVerticalLine ((int) x, c.getY(), c.getBottom());
+            g.setColour (VoidColours::textDim.withAlpha (0.7f));
+            g.drawText (h == 1 ? "note" : juce::String (h) + "x", juce::Rectangle<float> (x + 2.0f, c.getBottom() + 1.0f, 30.0f, 10.0f), juce::Justification::left, false);
+        }
+        float maxAmp = 1.0e-6f;
+        for (int i = 0; i < sp.count; ++i) maxAmp = juce::jmax (maxAmp, sp.modes[(size_t) i].amp);
+        for (int i = 0; i < sp.count; ++i)
+        {
+            const auto& m = sp.modes[(size_t) i];
+            const float x = xOf (m.ratio);
+            const float hgt = (c.getHeight() - 36.0f) * (0.15f + 0.85f * m.amp / maxAmp);
+            const float live = juce::jlimit (0.0f, 1.0f, processor.getStrings().partialLevel (i) / juce::jmax (1.0e-6f, m.amp * 0.25f));   // 1 = just plucked, full velocity
+            g.setColour (accent().withAlpha (alpha * 0.35f));
+            g.fillRect (x - 1.5f, c.getBottom() - hgt, 3.0f, hgt);
+            if (live > 0.0f)
+            {
+                g.setColour (juce::Colours::white.withAlpha (alpha * live));
+                g.fillRect (x - 1.5f, c.getBottom() - hgt * live, 3.0f, hgt * live);
+            }
+            // degeneracy: a dot whose size is the log of how many states share the level
+            const float dot = 2.0f + 1.2f * std::log10 (juce::jmax (1.0f, m.degeneracy));
+            g.setColour (accent().withAlpha (alpha));
+            g.fillEllipse (x - dot, c.getBottom() - hgt - dot * 2.0f - 2.0f, dot * 2.0f, dot * 2.0f);
+            if (i < 6)
+            {
+                g.setColour (VoidColours::text.withAlpha (alpha * 0.85f));
+                g.setFont (juce::FontOptions (9.0f));
+                g.drawText (juce::String (m.mass2, 2), juce::Rectangle<float> (x - 18.0f, c.getBottom() - hgt - dot * 2.0f - 14.0f, 36.0f, 10.0f),
+                            juce::Justification::centred, false);
+            }
+        }
+        g.setColour (VoidColours::textDim.withAlpha (0.8f));
+        g.setFont (juce::FontOptions (9.0f));
+        g.drawText (juce::String::fromUTF8 ("label: M\xc2\xb2   dot: states sharing the level   white: ringing now"),
+                    c.withHeight (11.0f), juce::Justification::topRight, false);
+    }
+
+    void paintDuality (juce::Graphics& g, juce::Rectangle<float> box, float alpha)
+    {
+        const auto c = box.reduced (14.0f).withTrimmedTop (18.0f).withTrimmedBottom (12.0f);
+        const int d = juce::roundToInt (dims->load());
+        const float ten = tension->load();
+        if (d != dualityDims || std::abs (ten - dualityTension) > 1.0e-3f || duality.empty())
+        {
+            dualityDims = d; dualityTension = ten;
+            duality.assign ((size_t) columns, {});
+            for (int i = 0; i < columns; ++i)
+            {
+                const float R = std::exp (std::log (Strings::minRadius) + (std::log (Strings::maxRadius) - std::log (Strings::minRadius)) * (float) i / (float) (columns - 1));
+                Strings::compute (R, d, ten, duality[(size_t) i]);
+            }
+        }
+        float maxM = 0.5f;   // the heaviest level shown anywhere, so the levels fill the height
+        for (const auto& sp : duality) if (sp.count > 0) maxM = juce::jmax (maxM, std::sqrt (sp.modes[(size_t) sp.count - 1].mass2));
+        maxM *= 1.05f;
+        auto xOf = [&] (float R) { return c.getX() + c.getWidth() * (std::log (R) - std::log (Strings::minRadius)) / (std::log (Strings::maxRadius) - std::log (Strings::minRadius)); };
+        auto yOf = [&] (float m) { return c.getBottom() - c.getHeight() * juce::jmin (1.0f, m / maxM); };
+        g.setFont (juce::FontOptions (9.0f));
+        for (float R : { 0.25f, 0.5f, 1.0f, 2.0f, 4.0f })
+        {
+            g.setColour (juce::approximatelyEqual (R, 1.0f) ? accent().withAlpha (0.35f) : juce::Colour (0xff24262b));
+            g.drawVerticalLine ((int) xOf (R), c.getY(), c.getBottom());
+            g.setColour (VoidColours::textDim.withAlpha (0.75f));
+            g.drawText (juce::approximatelyEqual (R, 1.0f) ? "R 1 (self-dual)" : "R " + juce::String (R, R < 1.0f ? 2 : 0), juce::Rectangle<float> (xOf (R) - 40.0f, c.getBottom() + 1.0f, 80.0f, 10.0f),
+                        juce::Justification::centred, false);
+        }
+        // each level as a line of dots across the radii (brighter when more states share it)
+        for (int i = 0; i < columns; ++i)
+        {
+            const float R = std::exp (std::log (Strings::minRadius) + (std::log (Strings::maxRadius) - std::log (Strings::minRadius)) * (float) i / (float) (columns - 1));
+            const auto& sp = duality[(size_t) i];
+            for (int k = 0; k < sp.count; ++k)
+            {
+                const float m = std::sqrt (sp.modes[(size_t) k].mass2);
+                if (m > maxM) continue;
+                const float bright = 0.25f + 0.12f * std::log10 (juce::jmax (1.0f, sp.modes[(size_t) k].degeneracy));
+                g.setColour (juce::Colour::fromHSV (0.42f + 0.35f * m / maxM, 0.65f, 1.0f, alpha * juce::jmin (1.0f, bright)));
+                g.fillRect (xOf (R) - 1.0f, yOf (m) - 1.0f, 2.2f, 2.2f);
+            }
+        }
+        // the current radius, and its dual
+        const float R = radius->load();
+        const float xr = xOf (R), xd = xOf (1.0f / R);
+        const float dash[] = { 3.0f, 3.0f };
+        g.setColour (juce::Colours::white.withAlpha (0.4f * alpha));
+        g.drawDashedLine ({ xd, c.getY(), xd, c.getBottom() }, dash, 2, 1.0f);
+        g.setColour (juce::Colours::white.withAlpha (alpha));
+        g.drawLine (xr, c.getY(), xr, c.getBottom(), 1.5f);
+        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+        g.drawText ("R", juce::Rectangle<float> (xr + 3.0f, c.getY(), 20.0f, 10.0f), juce::Justification::left, false);
+        if (std::abs (R - 1.0f) > 0.01f)
+            g.drawText ("1/R", juce::Rectangle<float> (xd + 3.0f, c.getY(), 30.0f, 10.0f), juce::Justification::left, false);
+        g.setColour (VoidColours::textDim.withAlpha (0.8f));
+        g.setFont (juce::FontOptions (9.0f));
+        g.drawText ("M", juce::Rectangle<float> (c.getX() - 12.0f, c.getY(), 10.0f, 10.0f), juce::Justification::left, false);
+    }
+
+    void timerCallback() override
+    {
+        const float g = coupling->load();
+        spin += 0.008f + 0.02f * g;   // interactions stir the space
+        phase += 0.05f;
+        repaint();
+    }
+
+    SynthProcessor& processor;
+    std::atomic<float> *radius = nullptr, *dims = nullptr, *tension = nullptr, *coupling = nullptr, *on = nullptr;
+    std::vector<std::array<float, 3>> points;
+    static constexpr int grid = 11, columns = 120;
+    int fold = 0, dualityDims = -1;
+    float dualityTension = -1.0f, spin = 0.6f, phase = 0.0f;
+    std::vector<Strings::Spectrum> duality;
+};
+
 // The FOURIER panel: the Fourier transform of the output (the spectrum now) and, under it, the spectrogram (the
 // spectrum over time, scrolling left). SIZE sets how fine the frequencies are told apart (1K = quick and blurry
 // in pitch, 8K = sharp in pitch but slower to follow); FREEZE holds the picture. The size is saved with the session.
@@ -887,14 +1239,15 @@ public:
     BoostView& getBoostView() { return *boostView; }
     WindTunnel& getWindTunnel() { return *windTunnel; }
     CymaticsView& getCymatics() { return *cymatics; }
+    StringTheoryView& getStringView() { return *stringView; }
 
-    // the two pages: 1 = the synth, 2 = REYNOLDS (with the wind tunnel) and γ. Saved with the session.
+    // the pages: 1 = the synth, 2 = REYNOLDS (with the wind tunnel) and γ, 3 = STRING THEORY. Saved with the session.
     void setPage (int newPage);
     int getPage() const { return page; }
 
 private:
     // the panels on screen, left to right, top to bottom
-    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, tunnel, lorentz, fourier, god, master, numPanels };
+    enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, tunnel, lorentz, fourier, god, strings, master, numPanels };
     struct Panel { const char* title; juce::Colour colour; int numKnobs; juce::Rectangle<int> bounds; int cellW = 58; };   // cellW: the width of one knob
 
     struct Knob
@@ -951,6 +1304,9 @@ private:
     std::unique_ptr<BoostView> boostView;
     std::unique_ptr<WindTunnel> windTunnel;
     std::unique_ptr<CymaticsView> cymatics;
+    std::unique_ptr<StringTheoryView> stringView;
+    juce::TextButton stringOn;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> stringOnAttachment;
     juce::TextButton tune440, tune432;
     std::unique_ptr<juce::ParameterAttachment> tuneWatcher;
     juce::TextButton lorentzOn;
@@ -959,7 +1315,8 @@ private:
     void repaintPanel (int id);
     static int pageOf (int panelId);
     int page = 1;
-    std::array<juce::TextButton, 2> pageTabs;
+    static constexpr int numPages = 3;
+    std::array<juce::TextButton, numPages> pageTabs;
     bool sizeRestored = false;   // the saved size is applied first, then each resize is remembered
     juce::TextButton reynoldsOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> reynoldsOnAttachment;

@@ -9,6 +9,7 @@
 #include "Fourier.h"
 #include "Lorentz.h"
 #include "GodFrequency.h"
+#include "StringTheory.h"
 
 // Choice lists, in parameter order. Presets refer to choices by these names (never by position),
 // so a new entry can be added at the end without changing any preset.
@@ -87,6 +88,9 @@ public:
     // the REYNOLDS flow, for the editor's graph (reading it is safe from any thread)
     const Reynolds::Flow& getFlow() const { return flow; }
 
+    // the STRING THEORY strings, for the editor's graphs (reading is safe from any thread)
+    const Strings::Bank& getStrings() const { return strings; }
+
     // the FOURIER panel's feed: the last moments of what the host hears (mono), readable at any time
     const Fourier::Ring& getFourierRing() const { return fourierRing; }
 
@@ -121,6 +125,8 @@ private:
                        *reOn = nullptr, *reNumber = nullptr, *reDepth = nullptr, *reSpeed = nullptr,
                        *lzOn = nullptr, *lzBeta = nullptr, *lzAngle = nullptr, *lzTime = nullptr,
                        *godA4 = nullptr, *godTone = nullptr, *godLevel = nullptr,
+                       *stOn = nullptr, *stRadius = nullptr, *stDims = nullptr, *stTension = nullptr, *stCoupling = nullptr,
+                       *stDecay = nullptr, *stMix = nullptr,
                        *smpOn = nullptr, *smpLevel = nullptr, *smpRoot = nullptr, *smpTune = nullptr, *smpFine = nullptr,
                        *smpStart = nullptr, *smpLoop = nullptr, *smpLoopStart = nullptr, *smpLoopEnd = nullptr,
                        *smpXfade = nullptr, *smpKeytrack = nullptr,
@@ -161,6 +167,7 @@ private:
     std::vector<float> outL, outR, masterGain;   // masterGain: the master volume per sample (applied after the DRIVE section)
     Drive::Processor drive;
     Drive::Settings driveSettings;
+    Strings::Bank strings; // STRING THEORY: a plucked closed string per note
     God::Drone drone;      // GOD FREQUENCY: the drone
     Smoothed sTuning;      // GOD FREQUENCY: the A4 tuning, as a pitch offset (glides)
     Lorentz::Boost boost;  // γ: the Lorentz boost (relativistic Doppler)

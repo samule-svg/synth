@@ -9,8 +9,8 @@ namespace Presets
     struct Value  { const char* id; float number; const char* choice; };   // choice != nullptr: a choice, by name
     struct Preset { const char* name; int category; const Value* values; int numValues; };
 
-    constexpr int numCategories = 14;
-    inline const char* const categoryNames[numCategories] = { "INIT", "BASS", "LEAD", "PAD", "KEYS", "PIANO", "PIPE ORGAN", "DRIVE", "INFERNO", "PLUCK", "FX", "REYNOLDS", "LORENTZ", "FOURIER" };
+    constexpr int numCategories = 15;
+    inline const char* const categoryNames[numCategories] = { "INIT", "BASS", "LEAD", "PAD", "KEYS", "PIANO", "PIPE ORGAN", "DRIVE", "INFERNO", "PLUCK", "FX", "REYNOLDS", "LORENTZ", "FOURIER", "GOD FREQUENCY" };
 
     inline const Value v0[] =   // INIT / Init
     {
@@ -1846,8 +1846,259 @@ namespace Presets
         { "flt_cutoff", 20000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "lz_on", 1.0f, nullptr },
         { "lz_beta", 0.6f, nullptr }, { "lz_angle", 180.0f, nullptr }, { "lz_time", 100.0f, nullptr }
     };
+    inline const Value v219[] =   // GOD FREQUENCY / 432 Grand Pad
+    {
+        { "master_volume", -6.1f, nullptr }, { "god_a4", 432.0f, nullptr }, { "osc2_fine", 6.0f, nullptr },
+        { "uni_voices", 4.0f, nullptr }, { "uni_detune", 0.25f, nullptr }, { "uni_spread", 0.9f, nullptr },
+        { "flt_cutoff", 1800.0f, nullptr }, { "flt_env", 0.15f, nullptr }, { "amp_attack", 0.9f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 2.5f, nullptr }
+    };
+    inline const Value v220[] =   // GOD FREQUENCY / 432 Warm Keys
+    {
+        { "master_volume", -4.3f, nullptr }, { "god_a4", 432.0f, nullptr }, { "osc1_wave", 0.0f, "Triangle" },
+        { "osc2_wave", 0.0f, "Sine" }, { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.3f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 1800.0f, nullptr },
+        { "flt_env", 0.3f, nullptr }, { "fenv_decay", 0.6f, nullptr }, { "fenv_sustain", 0.2f, nullptr },
+        { "amp_decay", 2.5f, nullptr }, { "amp_sustain", 0.2f, nullptr }, { "amp_release", 0.5f, nullptr },
+        { "amp_vel", 0.6f, nullptr }
+    };
+    inline const Value v221[] =   // GOD FREQUENCY / 432 Choir
+    {
+        { "master_volume", -9.0f, nullptr }, { "god_a4", 432.0f, nullptr }, { "osc1_wave", 0.0f, "Square" },
+        { "osc1_pw", 0.35f, nullptr }, { "uni_voices", 5.0f, nullptr }, { "uni_detune", 0.3f, nullptr },
+        { "uni_spread", 0.9f, nullptr }, { "flt_cutoff", 1100.0f, nullptr }, { "flt_res", 0.25f, nullptr },
+        { "flt_env", 0.1f, nullptr }, { "amp_attack", 1.0f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 2.2f, nullptr }
+    };
+    inline const Value v222[] =   // GOD FREQUENCY / 432 Strings
+    {
+        { "master_volume", -6.7f, nullptr }, { "god_a4", 432.0f, nullptr }, { "osc2_fine", -8.0f, nullptr },
+        { "uni_voices", 6.0f, nullptr }, { "uni_detune", 0.4f, nullptr }, { "uni_spread", 1.0f, nullptr },
+        { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 3500.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "amp_attack", 0.35f, nullptr }, { "amp_sustain", 0.9f, nullptr }, { "amp_release", 1.0f, nullptr }
+    };
+    inline const Value v223[] =   // GOD FREQUENCY / 432 Sine Organ
+    {
+        { "master_volume", -11.1f, nullptr }, { "god_a4", 432.0f, nullptr }, { "osc1_wave", 0.0f, "Sine" },
+        { "osc2_wave", 0.0f, "Sine" }, { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.5f, nullptr }, { "sub_level", 0.3f, nullptr }, { "flt_cutoff", 7000.0f, nullptr },
+        { "flt_env", 0.0f, nullptr }, { "amp_attack", 0.01f, nullptr }, { "amp_sustain", 1.0f, nullptr },
+        { "amp_release", 0.1f, nullptr }, { "amp_vel", 0.0f, nullptr }
+    };
+    inline const Value v224[] =   // GOD FREQUENCY / 432 Harp
+    {
+        { "master_volume", -4.6f, nullptr }, { "god_a4", 432.0f, nullptr }, { "osc1_wave", 0.0f, "Triangle" },
+        { "osc2_wave", 0.0f, "Sine" }, { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.35f, nullptr }, { "flt_cutoff", 5000.0f, nullptr }, { "flt_env", 0.2f, nullptr },
+        { "fenv_decay", 0.4f, nullptr }, { "fenv_sustain", 0.0f, nullptr }, { "amp_decay", 2.2f, nullptr },
+        { "amp_sustain", 0.0f, nullptr }, { "amp_release", 1.2f, nullptr }
+    };
+    inline const Value v225[] =   // GOD FREQUENCY / Verdi's A
+    {
+        { "master_volume", -6.3f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "432 Hz" },
+        { "god_level", 0.35f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Triangle" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.25f, nullptr },
+        { "flt_cutoff", 6000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_attack", 0.3f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 1.5f, nullptr }
+    };
+    inline const Value v226[] =   // GOD FREQUENCY / Golden Hum
+    {
+        { "master_volume", -5.6f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "432 Hz" },
+        { "god_level", 0.5f, nullptr }, { "osc2_fine", 4.0f, nullptr }, { "uni_voices", 3.0f, nullptr },
+        { "uni_detune", 0.2f, nullptr }, { "uni_spread", 0.7f, nullptr }, { "flt_cutoff", 1200.0f, nullptr },
+        { "flt_env", 0.1f, nullptr }, { "amp_attack", 1.2f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 3.0f, nullptr }
+    };
+    inline const Value v227[] =   // GOD FREQUENCY / Cathedral 432
+    {
+        { "master_volume", -10.7f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "432 Hz" },
+        { "god_level", 0.3f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Square" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.2f, nullptr },
+        { "sub_level", 0.4f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 3000.0f, nullptr },
+        { "flt_env", 0.0f, nullptr }, { "amp_attack", 0.05f, nullptr }, { "amp_sustain", 1.0f, nullptr },
+        { "amp_release", 1.5f, nullptr }, { "amp_vel", 0.0f, nullptr }
+    };
+    inline const Value v228[] =   // GOD FREQUENCY / 174 Foundation
+    {
+        { "master_volume", -8.9f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "174 Hz" },
+        { "god_level", 0.45f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc1_octave", -1.0f, nullptr },
+        { "osc2_on", 0.0f, nullptr }, { "sub_level", 0.4f, nullptr }, { "flt_cutoff", 900.0f, nullptr },
+        { "flt_env", 0.0f, nullptr }, { "amp_attack", 1.5f, nullptr }, { "amp_sustain", 1.0f, nullptr },
+        { "amp_release", 3.0f, nullptr }
+    };
+    inline const Value v229[] =   // GOD FREQUENCY / 285 Restore
+    {
+        { "master_volume", -9.0f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "285 Hz" },
+        { "god_level", 0.4f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_fine", 3.0f, nullptr }, { "osc2_level", 0.5f, nullptr }, { "flt_cutoff", 2500.0f, nullptr },
+        { "flt_env", 0.0f, nullptr }, { "amp_attack", 1.0f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 2.5f, nullptr }
+    };
+    inline const Value v230[] =   // GOD FREQUENCY / 396 UT Release
+    {
+        { "master_volume", -5.9f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "396 Hz" },
+        { "god_level", 0.4f, nullptr }, { "uni_voices", 4.0f, nullptr }, { "uni_detune", 0.3f, nullptr },
+        { "uni_spread", 1.0f, nullptr }, { "flt_cutoff", 1400.0f, nullptr }, { "flt_res", 0.2f, nullptr },
+        { "flt_env", 0.1f, nullptr }, { "amp_attack", 1.4f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 3.0f, nullptr }
+    };
+    inline const Value v231[] =   // GOD FREQUENCY / 417 RE Change
+    {
+        { "master_volume", -6.3f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "417 Hz" },
+        { "god_level", 0.35f, nullptr }, { "osc2_semi", 7.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.4f, nullptr }, { "flt_cutoff", 2000.0f, nullptr }, { "flt_env", 0.15f, nullptr },
+        { "lfo_wave", 0.0f, "Triangle" }, { "lfo_cutoff", 0.2f, nullptr }, { "lfo_rate", 0.15f, nullptr },
+        { "amp_attack", 0.8f, nullptr }, { "amp_sustain", 0.9f, nullptr }, { "amp_release", 2.0f, nullptr }
+    };
+    inline const Value v232[] =   // GOD FREQUENCY / 528 MI Miracle
+    {
+        { "master_volume", -6.7f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "528 Hz" },
+        { "god_level", 0.35f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_semi", 7.0f, nullptr }, { "osc2_fine", 0.0f, nullptr },
+        { "osc2_level", 0.3f, nullptr }, { "flt_cutoff", 8000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "amp_attack", 0.6f, nullptr }, { "amp_sustain", 0.9f, nullptr }, { "amp_release", 2.5f, nullptr }
+    };
+    inline const Value v233[] =   // GOD FREQUENCY / 528 Love Pad
+    {
+        { "master_volume", -6.0f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "528 Hz" },
+        { "god_level", 0.3f, nullptr }, { "osc2_fine", 7.0f, nullptr }, { "uni_voices", 5.0f, nullptr },
+        { "uni_detune", 0.3f, nullptr }, { "uni_spread", 1.0f, nullptr }, { "flt_cutoff", 2200.0f, nullptr },
+        { "flt_env", 0.1f, nullptr }, { "amp_attack", 1.5f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 3.5f, nullptr }
+    };
+    inline const Value v234[] =   // GOD FREQUENCY / 639 FA Connect
+    {
+        { "master_volume", -10.0f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "639 Hz" },
+        { "god_level", 0.3f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.4f, nullptr },
+        { "osc2_fine", 5.0f, nullptr }, { "osc2_level", 0.4f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 1600.0f, nullptr }, { "flt_env", 0.2f, nullptr }, { "amp_attack", 0.5f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 2.0f, nullptr }
+    };
+    inline const Value v235[] =   // GOD FREQUENCY / 741 SOL Awaken
+    {
+        { "master_volume", -5.8f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "741 Hz" },
+        { "god_level", 0.3f, nullptr }, { "osc1_wave", 0.0f, "Triangle" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.4f, nullptr },
+        { "flt_cutoff", 6000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "lfo_amp", 0.15f, nullptr },
+        { "lfo_rate", 0.3f, nullptr }, { "amp_attack", 0.7f, nullptr }, { "amp_sustain", 0.9f, nullptr },
+        { "amp_release", 2.5f, nullptr }
+    };
+    inline const Value v236[] =   // GOD FREQUENCY / 852 LA Intuition
+    {
+        { "master_volume", -5.9f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "852 Hz" },
+        { "god_level", 0.25f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 2.0f, nullptr }, { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.25f, nullptr },
+        { "flt_cutoff", 12000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_decay", 3.0f, nullptr },
+        { "amp_sustain", 0.0f, nullptr }, { "amp_release", 2.0f, nullptr }
+    };
+    inline const Value v237[] =   // GOD FREQUENCY / 963 SI Crown
+    {
+        { "master_volume", -5.5f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "963 Hz" },
+        { "god_level", 0.25f, nullptr }, { "uni_voices", 6.0f, nullptr }, { "uni_detune", 0.35f, nullptr },
+        { "uni_spread", 1.0f, nullptr }, { "osc2_octave", 1.0f, nullptr }, { "osc2_level", 0.3f, nullptr },
+        { "flt_cutoff", 5000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_attack", 2.0f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 4.0f, nullptr }
+    };
+    inline const Value v238[] =   // GOD FREQUENCY / Singing Bowl 432
+    {
+        { "master_volume", -6.5f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "432 Hz" },
+        { "god_level", 0.2f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_semi", 4.0f, nullptr }, { "osc2_fine", 14.0f, nullptr },
+        { "osc2_level", 0.4f, nullptr }, { "flt_cutoff", 12000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "lfo_amp", 0.15f, nullptr }, { "lfo_rate", 4.0f, nullptr }, { "amp_attack", 0.005f, nullptr },
+        { "amp_decay", 6.0f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 4.0f, nullptr }
+    };
+    inline const Value v239[] =   // GOD FREQUENCY / Crystal Bowl 528
+    {
+        { "master_volume", -6.6f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "528 Hz" },
+        { "god_level", 0.25f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 2.0f, nullptr }, { "osc2_fine", 9.0f, nullptr }, { "osc2_level", 0.25f, nullptr },
+        { "flt_cutoff", 14000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "lfo_amp", 0.1f, nullptr },
+        { "lfo_rate", 5.0f, nullptr }, { "amp_attack", 0.2f, nullptr }, { "amp_decay", 7.0f, nullptr },
+        { "amp_sustain", 0.3f, nullptr }, { "amp_release", 4.0f, nullptr }
+    };
+    inline const Value v240[] =   // GOD FREQUENCY / Temple Bells
+    {
+        { "master_volume", -9.2f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "639 Hz" },
+        { "god_level", 0.15f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc2_wave", 0.0f, "Sine" },
+        { "osc2_octave", 1.0f, nullptr }, { "osc2_semi", 6.0f, nullptr }, { "osc2_fine", 12.0f, nullptr },
+        { "osc2_level", 0.45f, nullptr }, { "flt_cutoff", 12000.0f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "amp_decay", 3.0f, nullptr }, { "amp_sustain", 0.0f, nullptr }, { "amp_release", 1.8f, nullptr },
+        { "dist_on", 1.0f, nullptr }, { "dist_type", 0.0f, "Fold" }, { "dist_drive", 0.25f, nullptr },
+        { "dist_tone", 12000.0f, nullptr }
+    };
+    inline const Value v241[] =   // GOD FREQUENCY / Om Drone
+    {
+        { "master_volume", -0.7f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "174 Hz" },
+        { "god_level", 0.4f, nullptr }, { "osc1_octave", -2.0f, nullptr }, { "osc2_octave", -1.0f, nullptr },
+        { "osc2_fine", 3.0f, nullptr }, { "osc2_level", 0.7f, nullptr }, { "uni_voices", 3.0f, nullptr },
+        { "flt_cutoff", 350.0f, nullptr }, { "flt_res", 0.5f, nullptr }, { "flt_env", 0.0f, nullptr },
+        { "lfo_cutoff", 0.25f, nullptr }, { "lfo_rate", 0.06f, nullptr }, { "amp_attack", 2.5f, nullptr },
+        { "amp_sustain", 1.0f, nullptr }, { "amp_release", 5.0f, nullptr }, { "voice_mode", 0.0f, "Mono" }
+    };
+    inline const Value v242[] =   // GOD FREQUENCY / Sacred Geometry
+    {
+        { "master_volume", -8.1f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "963 Hz" },
+        { "god_level", 0.2f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.333f, nullptr },
+        { "osc2_wave", 0.0f, "Sine" }, { "osc2_octave", 1.0f, nullptr }, { "osc2_semi", 7.0f, nullptr },
+        { "osc2_fine", 0.0f, nullptr }, { "osc2_level", 0.4f, nullptr }, { "flt_cutoff", 4000.0f, nullptr },
+        { "flt_res", 0.3f, nullptr }, { "flt_env", 0.2f, nullptr }, { "fenv_decay", 1.0f, nullptr },
+        { "fenv_sustain", 0.3f, nullptr }, { "amp_attack", 0.3f, nullptr }, { "amp_sustain", 0.8f, nullptr },
+        { "amp_release", 2.0f, nullptr }
+    };
+    inline const Value v243[] =   // GOD FREQUENCY / Heaven's Gate
+    {
+        { "master_volume", -5.2f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "852 Hz" },
+        { "god_level", 0.25f, nullptr }, { "uni_voices", 7.0f, nullptr }, { "uni_detune", 0.45f, nullptr },
+        { "uni_spread", 1.0f, nullptr }, { "osc2_octave", 1.0f, nullptr }, { "osc2_level", 0.35f, nullptr },
+        { "flt_cutoff", 6000.0f, nullptr }, { "flt_env", 0.0f, nullptr }, { "amp_attack", 2.5f, nullptr },
+        { "amp_sustain", 0.9f, nullptr }, { "amp_release", 5.0f, nullptr }, { "voice_count", 8.0f, nullptr }
+    };
+    inline const Value v244[] =   // GOD FREQUENCY / Healing Rain
+    {
+        { "master_volume", 3.3f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "285 Hz" },
+        { "god_level", 0.3f, nullptr }, { "osc1_on", 0.0f, nullptr }, { "osc2_on", 0.0f, nullptr },
+        { "noise_level", 0.7f, nullptr }, { "flt_type", 0.0f, "BP 12" }, { "flt_cutoff", 1200.0f, nullptr },
+        { "flt_res", 0.7f, nullptr }, { "flt_env", 0.0f, nullptr }, { "flt_key", 1.0f, nullptr },
+        { "lfo_wave", 0.0f, "S&H" }, { "lfo_cutoff", 0.3f, nullptr }, { "lfo_rate", 7.0f, nullptr },
+        { "amp_attack", 0.8f, nullptr }, { "amp_sustain", 1.0f, nullptr }, { "amp_release", 2.0f, nullptr }
+    };
+    inline const Value v245[] =   // GOD FREQUENCY / Divine Lead
+    {
+        { "master_volume", -4.0f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "741 Hz" },
+        { "god_level", 0.15f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.45f, nullptr },
+        { "osc2_fine", 6.0f, nullptr }, { "osc2_level", 0.4f, nullptr }, { "flt_type", 0.0f, "LP 12" },
+        { "flt_cutoff", 3200.0f, nullptr }, { "flt_res", 0.2f, nullptr }, { "voice_mode", 0.0f, "Legato" },
+        { "glide", 0.06f, nullptr }, { "lfo_wheel", 0.5f, nullptr }
+    };
+    inline const Value v246[] =   // GOD FREQUENCY / Angel Bass
+    {
+        { "master_volume", -3.9f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "396 Hz" },
+        { "god_level", 0.2f, nullptr }, { "osc1_wave", 0.0f, "Sine" }, { "osc1_octave", -1.0f, nullptr },
+        { "osc2_wave", 0.0f, "Triangle" }, { "osc2_octave", -1.0f, nullptr }, { "osc2_level", 0.4f, nullptr },
+        { "sub_level", 0.4f, nullptr }, { "flt_cutoff", 700.0f, nullptr }, { "flt_env", 0.15f, nullptr },
+        { "voice_mode", 0.0f, "Mono" }, { "glide", 0.03f, nullptr }
+    };
+    inline const Value v247[] =   // GOD FREQUENCY / Solfeggio Arp
+    {
+        { "master_volume", -1.1f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "417 Hz" },
+        { "god_level", 0.2f, nullptr }, { "osc1_wave", 0.0f, "Square" }, { "osc1_pw", 0.3f, nullptr },
+        { "osc2_on", 0.0f, nullptr }, { "flt_type", 0.0f, "LP 12" }, { "flt_cutoff", 1000.0f, nullptr },
+        { "flt_res", 0.5f, nullptr }, { "flt_env", 0.5f, nullptr }, { "fenv_decay", 0.12f, nullptr },
+        { "fenv_sustain", 0.0f, nullptr }, { "amp_decay", 0.25f, nullptr }, { "amp_sustain", 0.0f, nullptr },
+        { "amp_release", 0.15f, nullptr }
+    };
+    inline const Value v248[] =   // GOD FREQUENCY / Ascension
+    {
+        { "master_volume", -5.0f, nullptr }, { "god_a4", 432.0f, nullptr }, { "god_tone", 0.0f, "963 Hz" },
+        { "god_level", 0.3f, nullptr }, { "uni_voices", 6.0f, nullptr }, { "uni_detune", 0.4f, nullptr },
+        { "uni_spread", 1.0f, nullptr }, { "noise_level", 0.08f, nullptr }, { "flt_cutoff", 200.0f, nullptr },
+        { "flt_env", 0.85f, nullptr }, { "fenv_attack", 6.0f, nullptr }, { "fenv_decay", 1.0f, nullptr },
+        { "fenv_sustain", 1.0f, nullptr }, { "fenv_release", 2.0f, nullptr }, { "amp_attack", 3.0f, nullptr },
+        { "amp_sustain", 1.0f, nullptr }, { "amp_release", 4.0f, nullptr }
+    };
 
-    constexpr int numPresets = 219;
+    constexpr int numPresets = 249;
     inline const Preset presets[numPresets] =
     {
         { "Init", 0, v0, 1 },
@@ -2068,6 +2319,36 @@ namespace Presets
         { "Bitcrush Aliases", 13, v215, 10 },
         { "Spectral Pluck", 13, v216, 12 },
         { "Turbulent Spectrum", 13, v217, 10 },
-        { "Doppler Spectrum", 13, v218, 9 }
+        { "Doppler Spectrum", 13, v218, 9 },
+        { "432 Grand Pad", 14, v219, 11 },
+        { "432 Warm Keys", 14, v220, 16 },
+        { "432 Choir", 14, v221, 13 },
+        { "432 Strings", 14, v222, 12 },
+        { "432 Sine Organ", 14, v223, 14 },
+        { "432 Harp", 14, v224, 14 },
+        { "Verdi's A", 14, v225, 14 },
+        { "Golden Hum", 14, v226, 13 },
+        { "Cathedral 432", 14, v227, 17 },
+        { "174 Foundation", 14, v228, 13 },
+        { "285 Restore", 14, v229, 13 },
+        { "396 UT Release", 14, v230, 13 },
+        { "417 RE Change", 14, v231, 15 },
+        { "528 MI Miracle", 14, v232, 15 },
+        { "528 Love Pad", 14, v233, 13 },
+        { "639 FA Connect", 14, v234, 14 },
+        { "741 SOL Awaken", 14, v235, 16 },
+        { "852 LA Intuition", 14, v236, 14 },
+        { "963 SI Crown", 14, v237, 14 },
+        { "Singing Bowl 432", 14, v238, 18 },
+        { "Crystal Bowl 528", 14, v239, 17 },
+        { "Temple Bells", 14, v240, 19 },
+        { "Om Drone", 14, v241, 18 },
+        { "Sacred Geometry", 14, v242, 19 },
+        { "Heaven's Gate", 14, v243, 15 },
+        { "Healing Rain", 14, v244, 18 },
+        { "Divine Lead", 14, v245, 14 },
+        { "Angel Bass", 14, v246, 14 },
+        { "Solfeggio Arp", 14, v247, 16 },
+        { "Ascension", 14, v248, 17 }
     };
 }
