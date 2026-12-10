@@ -888,6 +888,10 @@ public:
     WindTunnel& getWindTunnel() { return *windTunnel; }
     CymaticsView& getCymatics() { return *cymatics; }
 
+    // the two pages: 1 = the synth, 2 = REYNOLDS (with the wind tunnel) and γ. Saved with the session.
+    void setPage (int newPage);
+    int getPage() const { return page; }
+
 private:
     // the panels on screen, left to right, top to bottom
     enum PanelId { osc1, osc2, mix, voice, filter, filterEnv, ampEnv, lfo, sampler, drive, reynolds, tunnel, lorentz, fourier, god, master, numPanels };
@@ -953,6 +957,9 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> lorentzOnAttachment;
     void setShift (Lorentz::Shift);
     void repaintPanel (int id);
+    static int pageOf (int panelId);
+    int page = 1;
+    std::array<juce::TextButton, 2> pageTabs;
     bool sizeRestored = false;   // the saved size is applied first, then each resize is remembered
     juce::TextButton reynoldsOn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> reynoldsOnAttachment;

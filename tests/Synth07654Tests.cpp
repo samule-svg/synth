@@ -1501,7 +1501,8 @@ namespace
                 juce::PNGImageFormat().writeImageToStream (img, out);
                 std::cout << "  snapshot: " << snapshot.getFullPathName() << std::endl;
 
-                // and the REYNOLDS panel in each flow regime (next to the snapshot: ...-laminar.png and so on)
+                // and the REYNOLDS panel in each flow regime, on page 2 (next to the snapshot: ...-laminar.png and so on)
+                if (auto* se = dynamic_cast<SynthEditor*> (ed.get())) se->setPage (2);
                 setParam (p->apvts, "re_on", 1.0f);
                 setParam (p->apvts, "re_depth", 50.0f);
                 for (auto [re, name] : { std::pair<float, const char*> { 1000.0f, "laminar" }, { 3100.0f, "transitional" }, { 12000.0f, "turbulent" } })
@@ -1520,6 +1521,7 @@ namespace
                 // and the FOURIER panel after a little melody, with the spectrogram filled (...-fourier.png)
                 if (auto* se = dynamic_cast<SynthEditor*> (ed.get()))
                 {
+                    se->setPage (1);
                     Presets::apply (p->apvts, 0);
                     setParam (p->apvts, "re_on", 1.0f);
                     setParam (p->apvts, "re_number", 3100.0f);
@@ -1538,7 +1540,8 @@ namespace
                 }
                 setParam (p->apvts, "re_on", 0.0f);
 
-                // and the γ panel: coming closer and going away (...-blueshift.png, ...-redshift.png)
+                // and the γ panel (page 2): coming closer and going away (...-blueshift.png, ...-redshift.png)
+                if (auto* se = dynamic_cast<SynthEditor*> (ed.get())) se->setPage (2);
                 setParam (p->apvts, "lz_on", 1.0f);
                 setParam (p->apvts, "lz_beta", 0.6f);
                 for (auto [angle, name] : { std::pair<float, const char*> { 35.0f, "blueshift" }, { 150.0f, "redshift" } })
@@ -1553,7 +1556,8 @@ namespace
                 }
                 setParam (p->apvts, "lz_on", 0.0f);
 
-                // and GOD FREQUENCY: tuned to 432 Hz with the 528 Hz drone (...-god.png)
+                // and GOD FREQUENCY (page 1): tuned to 432 Hz with the 528 Hz drone (...-god.png)
+                if (auto* se = dynamic_cast<SynthEditor*> (ed.get())) se->setPage (1);
                 setParam (p->apvts, "god_a4", 432.0f);
                 setChoice (p->apvts, "god_tone", "528 Hz");
                 setParam (p->apvts, "god_level", 0.6f);
@@ -1570,6 +1574,58 @@ namespace
                 setParam (p->apvts, "god_level", 0.0f);
             }
         }
+    }
+
+    // ------------------------------------------------------------------
+    void testPages()
+    {
+        section ("Two pages");
+        auto p = makeProcessor (2, 48000.0, 512);
+        juce::MemoryBlock mb;
+        {
+            std::unique_ptr<SynthEditor> ed (dynamic_cast<SynthEditor*> (p->createEditor()));
+            check (ed != nullptr && ed->getPage() == 1, "the window opens on page 1");
+            if (ed == nullptr) return;
+            auto visibleSliders = [&]
+            {
+                std::set<juce::String> names;
+                juce::Array<juce::Rectangle<int>> boxes;
+                for (auto* c : ed->getChildren())
+                    if (auto* sl = dynamic_cast<juce::Slider*> (c); sl != nullptr && sl->isVisible())
+                    {
+                        boxes.add (sl->getBounds());
+                        names.insert (sl->getTooltip());
+                    }
+                int overlaps = 0;
+                for (int i = 0; i < boxes.size(); ++i)
+                    for (int j = i + 1; j < boxes.size(); ++j)
+                        overlaps += boxes[i].intersects (boxes[j]) ? 1 : 0;
+                return std::make_pair (boxes.size(), overlaps);
+            };
+            const auto one = visibleSliders();
+            check (! ed->getWindTunnel().isVisible() && ! ed->getBoostView().isVisible() && ed->getFourierView().isVisible()
+                   && ed->getCymatics().isVisible(), "page 1: the synth, FOURIER and GOD FREQUENCY; no REYNOLDS, wind tunnel or γ");
+            ed->setPage (2);
+            const auto two = visibleSliders();
+            check (ed->getWindTunnel().isVisible() && ed->getBoostView().isVisible() && ! ed->getFourierView().isVisible()
+                   && ! ed->getCymatics().isVisible(), "page 2: REYNOLDS, the wind tunnel and γ only");
+            check (two.first == 6 && one.first > 50, "page 2 has the 6 knobs of REYNOLDS and γ (" + juce::String (two.first) + "); page 1 the rest ("
+                   + juce::String (one.first) + ")");
+            check (one.second == 0 && two.second == 0, "no knobs overlap on either page");
+            for (auto* c : ed->getChildren())
+                if (c->isVisible())
+                    check (ed->getLocalBounds().contains (c->getBounds()), "page 2: inside the window: " + c->getBounds().toString());
+            int presets = 0;
+            for (auto* c : ed->getChildren()) presets += dynamic_cast<juce::ComboBox*> (c) != nullptr && c->isVisible() ? 1 : 0;
+            check (presets == 1, "the preset menu stays on both pages");
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds());
+            check (img.isValid(), "page 2 paints");
+            p->getStateInformation (mb);
+        }
+        auto q = makeProcessor (2, 48000.0, 512);
+        q->setStateInformation (mb.getData(), (int) mb.getSize());
+        std::unique_ptr<SynthEditor> ed2 (dynamic_cast<SynthEditor*> (q->createEditor()));
+        check (ed2 != nullptr && ed2->getPage() == 2 && ed2->getWindTunnel().isVisible(), "a saved session reopens on its page");
     }
 
     // ------------------------------------------------------------------
@@ -1824,6 +1880,7 @@ int main (int argc, char* argv[])
     auto fileArg = [&] (int i) { return argc > i ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[i]) : juce::File(); };
     testEditor (fileArg (2));
     testResize (fileArg (2));
+    testPages();
     if (argc > 1)
         testHostedVst3 (fileArg (1));
 

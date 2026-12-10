@@ -39,6 +39,9 @@ the first one keep opening with it.
 
 MIDI: notes and velocity, pitch bend, mod wheel (vibrato), sustain pedal, All Notes Off / All Sound Off.
 Double-click any knob to put it back to its default. Hover over a knob to see its full name.
+The window has **two pages**, switched with the tabs at the top: **1 SYNTH** (everything else) and **2 REYNOLDS + γ**
+(the REYNOLDS section with its wind tunnel, and the γ Lorentz boost, both large). The preset menu is on both; the
+page you were on is saved with the session.
 The window is resizable: drag its bottom-right corner (from half to twice its normal size, 1600 x 860; it keeps its
 shape). The size is saved with the session.
 
@@ -192,7 +195,7 @@ Read and edit them in this order: each file only depends on the ones above it.
 | 18 | `tests/CMakeLists.txt`, `tests/Synth07654Tests.cpp` | CMake + C++ | Test program: plays the synth through stress tests and loads the built VST3 like a host |
 | 19 | `.github/workflows/build.yml` | YAML | Builds the Windows VST3 on GitHub, runs the tests, publishes the download |
 | 20 | `.vscode/extensions.json`, `.vscode/settings.json` | JSON | VS Code suggests the right extensions and sets up CMake |
-| 21 | `docs/07654_screenshot.png` | - | Screenshot of the plugin |
+| 21 | `docs/07654_screenshot.png`, `docs/07654_screenshot_page2.png` | - | Screenshots of the plugin (page 1 and page 2) |
 
 ---
 

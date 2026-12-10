@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <set>
 
 namespace
 {
@@ -7,6 +8,7 @@ namespace
                        silver { 0xffe4e6ea };
 
     constexpr int margin = 13, cell = 58, pad = 6, gap = 8, titleH = 18, buttonRowH = 20;
+    constexpr int bigKnobW = 96, bigKnobH = 112;   // the knobs on page 2
     constexpr int rowATop = 62, rowBTop = 206, rowCTop = 350, rowH = 136, bottomTop = 494;
     const juce::Colour ice { 0xff9fd8e8 };   // the sampler
     const juce::Colour fire { 0xffff6a3d };  // DRIVE
@@ -348,6 +350,21 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     bandKnobs[2].slider.setTooltip ("Q (width): scroll over a node on the graph to change it too");
     selectBand (1);
 
+    // ---- the two pages: 1 = the synth, 2 = REYNOLDS (with the wind tunnel) and γ, large
+    const char* tabNames[2] = { "1  SYNTH", "2  REYNOLDS + \xce\xb3" };
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& t = pageTabs[(size_t) i];
+        t.setButtonText (juce::String::fromUTF8 (tabNames[i]));
+        t.setColour (juce::TextButton::buttonOnColourId, VoidColours::text);
+        t.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+        t.setConnectedEdges (i == 0 ? juce::Button::ConnectedOnRight : juce::Button::ConnectedOnLeft);
+        t.setTooltip (i == 0 ? "Page 1: the synth" : "Page 2: the REYNOLDS section with its wind tunnel, and the Lorentz boost");
+        t.onClick = [this, i] { setPage (i + 1); };
+        addAndMakeVisible (t);
+    }
+    setPage ((int) processor.apvts.state.getProperty ("editorPage", 1));
+
     // resizable, keeping the shape: from half to twice the design size, and the corner can be dragged
     setResizable (true, true);
     setResizeLimits (editorWidth / 2, editorHeight / 2, editorWidth * 2, editorHeight * 2);
@@ -355,6 +372,29 @@ SynthEditor::SynthEditor (SynthProcessor& p)
     const double scale = juce::jlimit (0.5, 2.0, (double) processor.apvts.state.getProperty ("editorScale", 1.0));
     setSize (juce::roundToInt (editorWidth * scale), juce::roundToInt (editorHeight * scale));
     sizeRestored = true;
+}
+
+// which page a panel is on
+int SynthEditor::pageOf (int id)
+{
+    return id == reynolds || id == tunnel || id == lorentz ? 2 : 1;
+}
+
+// show one page: its panels' controls appear, the other page's hide; the header (presets, tabs) stays
+void SynthEditor::setPage (int newPage)
+{
+    page = juce::jlimit (1, 2, newPage);
+    processor.apvts.state.setProperty ("editorPage", page, nullptr);
+    std::set<juce::Component*> secondPage { flowGraph.get(), windTunnel.get(), boostView.get(), &reynoldsOn, &lorentzOn };
+    for (auto& k : knobs)
+        if (pageOf (k->panel) == 2) { secondPage.insert (&k->slider); secondPage.insert (&k->label); }
+    const std::set<juce::Component*> header { &presetBox, &prevPreset, &nextPreset, &pageTabs[0], &pageTabs[1], resizableCorner.get() };
+    for (auto* c : getChildren())
+        if (header.count (c) == 0)
+            c->setVisible ((secondPage.count (c) > 0) == (page == 2));
+    for (int i = 0; i < 2; ++i)
+        pageTabs[(size_t) i].setToggleState (page == i + 1, juce::dontSendNotification);
+    repaint();
 }
 
 // repaint one panel (its bounds are at the design size; the window may be scaled)
@@ -589,9 +629,11 @@ void SynthEditor::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
     g.drawText ("BY  V/O/I/D", margin + 4, 40, 240, 14, juce::Justification::centredLeft, false);
 
-    // ---- panels
-    for (const auto& p : panels)
+    // ---- panels (of the page on show)
+    for (size_t id = 0; id < panels.size(); ++id)
     {
+        const auto& p = panels[id];
+        if (pageOf ((int) id) != page) continue;
         const auto r = p.bounds.toFloat();
         g.setColour (VoidColours::panel.withAlpha (0.85f));
         g.fillRoundedRectangle (r, 6.0f);
@@ -605,7 +647,7 @@ void SynthEditor::paint (juce::Graphics& g)
     }
 
     // ---- INFERNO: the DRIVE panel glows
-    if (infernoLit)
+    if (infernoLit && page == 1)
     {
         const auto r = panels[(size_t) drive].bounds.toFloat();
         for (int i = 4; i >= 1; --i)
@@ -618,6 +660,7 @@ void SynthEditor::paint (juce::Graphics& g)
     }
 
     // ---- "#07654" in ASCII, bottom right: hexadecimal on top, binary below (two characters per line)
+    if (page != 1) return;
     auto area = nameBox;
     g.setColour (VoidColours::textDim);
     g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain));
@@ -713,38 +756,40 @@ void SynthEditor::resized()
         sampleView->setBounds (left);
     }
 
-    // ---- bottom: EQ on the left, then REYNOLDS (WIND TUNNEL under it), γ and FOURIER (GOD FREQUENCY under both), and master on the right
+    // ---- page tabs, in the header
+    pageTabs[0].setBounds (300, 16, 110, 28);
+    pageTabs[1].setBounds (pageTabs[0].getRight(), 16, 150, 28);
+
+    // ---- page 1, bottom: EQ on the left, then FOURIER (GOD FREQUENCY under it), and master on the right
     const int masterW = 220;
     auto& mp = panels[(size_t) master];
     mp.bounds = { W - margin - masterW, bottomTop, masterW, H - margin - bottomTop };
-    const int reynoldsW = panels[(size_t) reynolds].numKnobs * cell + 2 * pad;
-    auto& rp = panels[(size_t) reynolds];
-    const int fourierW = 244;
+    const int columnW = 438;
     auto& fp = panels[(size_t) fourier];
-    constexpr int topH = 233;   // REYNOLDS, γ and FOURIER; the WIND TUNNEL and GOD FREQUENCY sit under them
-    fp.bounds = { mp.bounds.getX() - gap - fourierW, bottomTop, fourierW, topH };
+    constexpr int topH = 233;
+    fp.bounds = { mp.bounds.getX() - gap - columnW, bottomTop, columnW, topH };
     fourierView->setBounds (fp.bounds.reduced (pad).withTrimmedTop (titleH + 8));
-    const int lorentzW = panels[(size_t) lorentz].numKnobs * cell + 2 * pad;
-    auto& lp = panels[(size_t) lorentz];
-    lp.bounds = { fp.bounds.getX() - gap - lorentzW, bottomTop, lorentzW, topH };
     auto& gp = panels[(size_t) god];
-    gp.bounds = { lp.bounds.getX(), lp.bounds.getBottom() + gap, fp.bounds.getRight() - lp.bounds.getX(), mp.bounds.getBottom() - lp.bounds.getBottom() - gap };
+    gp.bounds = { fp.bounds.getX(), fp.bounds.getBottom() + gap, columnW, mp.bounds.getBottom() - fp.bounds.getBottom() - gap };
     tune432.setBounds (gp.bounds.getRight() - pad - 38, gp.bounds.getY() + 4, 38, 16);
     tune440.setBounds (tune432.getX() - 4 - 38, gp.bounds.getY() + 4, 38, 16);
     tune440.setConnectedEdges (juce::Button::ConnectedOnRight);
     tune432.setConnectedEdges (juce::Button::ConnectedOnLeft);
     cymatics->setBounds (gp.bounds.reduced (pad).withTrimmedTop (titleH + 6).withTrimmedLeft (3 * cell + 6));
-    lorentzOn.setBounds (lp.bounds.getRight() - pad - 34, lp.bounds.getY() + 4, 34, 16);
-    boostView->setBounds (lp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + 88 + 4));
-    // REYNOLDS keeps its height; the wind tunnel sits under it
-    constexpr int reynoldsH = topH;
-    rp.bounds = { lp.bounds.getX() - gap - reynoldsW, bottomTop, reynoldsW, reynoldsH };
-    auto& tp = panels[(size_t) tunnel];
-    tp.bounds = { rp.bounds.getX(), rp.bounds.getBottom() + gap, reynoldsW, mp.bounds.getBottom() - rp.bounds.getBottom() - gap };
-    windTunnel->setBounds (tp.bounds.reduced (pad).withTrimmedTop (titleH + 4));
+
+    // ---- page 2: REYNOLDS (WIND TUNNEL under it) on the left, γ on the right, both large
+    const int halfW = (W - 2 * margin - gap) / 2, pageTop = rowATop, pageBottom = H - margin;
+    auto& rp = panels[(size_t) reynolds];
+    rp.bounds = { margin, pageTop, halfW, 390 };
     reynoldsOn.setBounds (rp.bounds.getRight() - pad - 34, rp.bounds.getY() + 4, 34, 16);
-    // the graph sits under the knobs
-    flowGraph->setBounds (rp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + 88 + 4));
+    flowGraph->setBounds (rp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + bigKnobH + 6));
+    auto& tp = panels[(size_t) tunnel];
+    tp.bounds = { margin, rp.bounds.getBottom() + gap, halfW, pageBottom - rp.bounds.getBottom() - gap };
+    windTunnel->setBounds (tp.bounds.reduced (pad).withTrimmedTop (titleH + 4));
+    auto& lp = panels[(size_t) lorentz];
+    lp.bounds = { rp.bounds.getRight() + gap, pageTop, W - margin - (rp.bounds.getRight() + gap), pageBottom - pageTop };
+    lorentzOn.setBounds (lp.bounds.getRight() - pad - 34, lp.bounds.getY() + 4, 34, 16);
+    boostView->setBounds (lp.bounds.reduced (pad).withTrimmedTop (titleH + 8 + bigKnobH + 6));
 
     // ---- knobs, in their panels, left to right
     std::array<int, numPanels> used {};
@@ -766,7 +811,9 @@ void SynthEditor::resized()
         if (k->panel == reynolds || k->panel == lorentz || k->panel == god)   // no button row: the knobs right under the title, the graph under them
         {
             const int i = used[(size_t) k->panel]++;
-            auto r = juce::Rectangle<int> (p.bounds.getX() + pad + i * cell, p.bounds.getY() + titleH + 8, cell, 88);
+            const bool big = k->panel != god;   // page 2: larger knobs
+            const int w = big ? bigKnobW : cell;
+            auto r = juce::Rectangle<int> (p.bounds.getX() + pad + i * w, p.bounds.getY() + titleH + 8, w, big ? bigKnobH : 88);
             k->label.setBounds (r.removeFromTop (13));
             k->slider.setBounds (r);
             continue;
@@ -780,7 +827,7 @@ void SynthEditor::resized()
     }
 
     // ---- output EQ: graph with the band strip under it
-    auto body = juce::Rectangle<int> (margin, bottomTop, rp.bounds.getX() - gap - margin, H - margin - bottomTop);
+    auto body = juce::Rectangle<int> (margin, bottomTop, fp.bounds.getX() - gap - margin, H - margin - bottomTop);
     auto strip = body.removeFromBottom (54);
     eqGraph.setBounds (body.withTrimmedBottom (4));
     auto row = strip.withTrimmedTop (14).withHeight (28);
